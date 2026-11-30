@@ -387,18 +387,15 @@ def test_on_a_benchmark_each_context_has_its_goals_and_each_score_names_it(
         weighed = {d.named: keeps[d.name].value for d in _definitions() if d.name in keeps}
         assert keeps["priced-score"].value == priced_value(priced, weighed, SHORT.price_values())
         # Scored again from their records, on the benchmark the directory's
-        # experiment names: the same scores, and each replays to its digest.
-        with pytest.MonkeyPatch.context() as patched:
-            patched.setattr("greenhouse_sim.experiment.paired.benchmark_named", _with_short)
-            assert score_experiment(simulator, out, said=lambda _: None) == ()
+        # experiment names, given as the run was given it: the same scores,
+        # and each replays to its digest. Without it, refused, naming it.
+        with pytest.raises(ValueError, match="there is no benchmark 'climate-box-test'"):
+            score_experiment(simulator, out, said=lambda _: None)
+        assert score_experiment(simulator, out, said=lambda _: None, benchmarks=(SHORT,)) == ()
         again = [(out / SCORES / f"{n}.json").read_text() for n in range(2)]
         assert [EpisodeScores.model_validate_json(text) for text in again] == scores
         record = EpisodeRecord.model_validate_json((out / EPISODES / "0.json").read_text())
         assert check_record(simulator, record).same
-
-
-def _with_short(named: Any, given: Any = ()) -> Benchmark:
-    return benchmark_named(named, (SHORT,))
 
 
 def _definitions() -> list[Any]:
@@ -432,3 +429,42 @@ def test_a_policy_deciding_outside_its_benchmarks_cadence_is_refused(tmp_path: P
     assert "decides every 30 s: its benchmark's policies decide every 600 to 3600 s" in str(
         refused.value
     )
+
+
+def test_a_benchmark_given_is_refused_as_a_packaged_one_is_before_any_episode(
+    tmp_path: Path,
+) -> None:
+    """A benchmark given whose priced score weighs at a price it does not
+    state is no benchmark: refused, naming why, and nothing is run."""
+    priceless = SHORT.model_copy(
+        update={"prices": tuple(p for p in SHORT.prices if p.price_id != "humidity-penalty")}
+    )
+    experiment = _experiment(priceless, conditions=[{}])
+    with Simulator(authorisation=AUTHORISATION) as simulator, pytest.raises(ValueError) as refused:
+        run_experiment(
+            simulator, json.dumps(experiment).encode(), tmp_path / "out", benchmarks=(priceless,)
+        )
+    assert "is not a benchmark's file: 'priced-score' weighs at price 'humidity-penalty'" in str(
+        refused.value
+    )
+    assert not (tmp_path / "out").exists()
+
+
+def test_the_commands_take_a_benchmarks_file(tmp_path: Path) -> None:
+    """`run` and `score` read the file of a benchmark that is not packaged."""
+    from greenhouse_sim.experiment.__main__ import main
+
+    benchmark = tmp_path / "benchmark.json"
+    benchmark.write_text(SHORT.model_dump_json())
+    experiment = tmp_path / "experiment.json"
+    experiment.write_text(
+        json.dumps(_experiment(SHORT, conditions=[{}], end_s=SHORT.episodes.end_s))
+    )
+    authorisation = tmp_path / "authorisation.json"
+    authorisation.write_text(AUTHORISATION.model_dump_json())
+    authorised = ["--authorisation", str(authorisation)]
+    given = ["--benchmark", str(benchmark)]
+    out = tmp_path / "results"
+    assert main([*authorised, "run", str(experiment), "--out", str(out), *given]) == 0
+    assert main([*authorised, "score", str(out), *given]) == 0
+    assert main([*authorised, "score", str(out)]) == 1
