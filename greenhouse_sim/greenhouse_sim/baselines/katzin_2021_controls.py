@@ -34,7 +34,8 @@ nothing, so it takes no seed.
 The rules' bands, step and cadence (`ConventionalRules`) and the policy
 that runs them (`ConventionalController`) are apart from where their
 setpoints come from: GreenLight's by day and by night here
-(`Katzin2021Settings`, `Katzin2021Controls`).
+(`Katzin2021Settings`, `Katzin2021Controls`), and a grower's by hour of
+the day in `agc4_reference_setpoints`.
 """
 
 import math

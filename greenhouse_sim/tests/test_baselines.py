@@ -380,8 +380,10 @@ def _example(name: str) -> ModuleType:
 
 
 # Each packaged baseline's fidelity: the conventional controller adapts
-# GreenLight's controls, the rest are the repository's own rules.
+# GreenLight's controls, a grower's practice drives them as a proxy, and
+# the rest are the repository's own rules.
 FIDELITY: Final = {
+    "agc4_reference_setpoints": "proxy",
     "katzin_2021_controls": "adapted",
     "naive_heating": "own_rule",
     "nothing_on": "own_rule",
