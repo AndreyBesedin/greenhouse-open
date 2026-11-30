@@ -60,7 +60,7 @@
     },
     "BenchmarkEpisodes": {
       "additionalProperties": false,
-      "description": "A benchmark's episodes: their end and the warm-up their measures leave\nout, in seconds from the run's start; the bounds of a policy's cadence;\nthe compute each decision is given, in seconds; and the information\nbudget every matched policy is given, which gives no truth.",
+      "description": "A benchmark's episodes: their end and the warm-up their measures leave\nout, in seconds from the run's start; how often a policy is given its\nsensors' readings, each sample taken at a multiple of it from the run's\nstart; the bounds of a policy's cadence; the compute each decision is\ngiven, in seconds; and the information budget every matched policy is\ngiven, which gives no truth.",
       "properties": {
         "end_s": {
           "exclusiveMinimum": 0,
@@ -70,6 +70,11 @@
         "warm_up_s": {
           "minimum": 0,
           "title": "Warm Up S",
+          "type": "number"
+        },
+        "observations_every_s": {
+          "exclusiveMinimum": 0,
+          "title": "Observations Every S",
           "type": "number"
         },
         "cadence": {
@@ -87,6 +92,7 @@
       "required": [
         "end_s",
         "warm_up_s",
+        "observations_every_s",
         "cadence",
         "compute_budget_s",
         "budget"
