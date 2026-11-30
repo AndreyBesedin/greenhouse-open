@@ -30,16 +30,22 @@ and that it may set takes the vents'; it sets nothing else, so a fan or a
 dehumidifier stays as the run starts it. Each device is taken to start at
 its lowest level, as a scenario with no controller starts them. It draws
 nothing, so it takes no seed.
+
+The rules' bands, step and cadence (`ConventionalRules`) and the policy
+that runs them (`ConventionalController`) are apart from where their
+setpoints come from: GreenLight's by day and by night here
+(`Katzin2021Settings`, `Katzin2021Controls`).
 """
 
 import math
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Final
 
 from greenhouse_protocol.actions import Identifier, SetLevel
 from greenhouse_protocol.budget import InformationBudget
-from greenhouse_protocol.context import CapabilityContext, DeviceControl
+from greenhouse_protocol.context import SECONDS_PER_DAY, CapabilityContext, DeviceControl
 from greenhouse_protocol.contracts.policy import Decision, Delivery, Keep, PolicyIdentity, Revise
 from greenhouse_protocol.enums import ObservationType
 from greenhouse_protocol.plan import Asap, PlannedAction
@@ -121,53 +127,30 @@ class Lines:
     vents: float
 
 
-class Katzin2021Settings(BaseModel):
-    """The rules' settings, each with GreenLight's value as its default,
-    by its key in `controls_katzin_2021.json`; and the controller's own,
-    each with its default: see each field. A band keeps GreenLight's sign,
-    negative where its line falls as the air warms, and is refused with
-    the other."""
+class ConventionalRules(BaseModel):
+    """The rules' bands, each with GreenLight's value as its default, by
+    its key in `controls_katzin_2021.json`, and the controller's own step
+    and cadence, each with its default: see each field. Whatever setpoints
+    they steer to. A band keeps GreenLight's sign, negative where its line
+    falls as the air warms, and is refused with the other."""
 
     model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
 
-    # The heating setpoints, by day and by night, in °C (`tSpDay`,
-    # `tSpNight`), and the heating's band below them, in K (`tHeatBand`).
-    heating_day_c: float = 19.5
-    heating_night_c: float = 18.5
+    # The heating's band below its setpoint, in K (`tHeatBand`).
     heating_band_c: NegativeFloat = -1.0
-    # Venting for heat: from how far above the heating setpoint, in K
-    # (`heatDeadZone`), over a band above that (`ventHeatPband`).
-    venting_dead_zone_c: NonNegativeFloat = 5.0
+    # Venting for heat's band above its setpoint, in K (`ventHeatPband`).
     venting_band_c: PositiveFloat = 4.0
-    # Venting for humidity: from a relative humidity, in % (`rhMax`;
-    # GreenLight allows no mechanical dehumidification, `mechAllowed` 0,
-    # so its line starts there), over a band above it (`ventRhPband`).
-    humidity_max_pct: HumidityPct = 87.0
+    # Venting for humidity's band above its setpoint, in % (`ventRhPband`).
     humidity_band_pct: PositiveFloat = 50.0
     # Closing the vents for the cold: from how far below the heating
     # setpoint, in K (`tVentOff`), over a band below that (`ventColdPband`).
     vents_off_below_c: NonNegativeFloat = 1.0
     cold_band_c: NegativeFloat = -1.0
-    # The PAR sensor its day is told by, by its id: none for the house's
-    # only one. And the reading it is day above, in µmol m⁻² s⁻¹: none of
-    # GreenLight's, whose day switch is a weather file's column.
-    day_sensor: Identifier | None = None
-    day_above_umol_m2_s: NonNegativeFloat = 0.0
     # Each level's step: a level is rounded to the nearest, and sent only
     # when its rounded level changes. And how often it decides, in seconds
     # of the run's clock: every minute, as the house's sensors read.
     level_step: LevelStep = 0.05
     decide_every_s: PositiveFloat = 60.0
-
-    def setpoints(self, is_day: float) -> Setpoints:
-        """The setpoints when GreenLight's day switch is `is_day`: 0 by
-        night, 1 by day, and a share between while it ramps."""
-        heating_c = is_day * self.heating_day_c + (1 - is_day) * self.heating_night_c
-        return Setpoints(
-            heating_c=heating_c,
-            venting_c=heating_c + self.venting_dead_zone_c,
-            humidity_pct=self.humidity_max_pct,
-        )
 
     def lines(self, air_c: float, humidity_pct: float, setpoints: Setpoints) -> Lines:
         """The lines when the air is at `air_c` °C and `humidity_pct` %
@@ -193,24 +176,55 @@ class Katzin2021Settings(BaseModel):
         return math.floor(level / self.level_step + 1 / 2) * self.level_step
 
 
-class Katzin2021Controls:
-    """The controller, its devices and sensors from its context: see the
-    module. Refused with settings its settings' model refuses, with a
-    seed, and, as an episode starts, with no sensor of the house's air
-    temperature or relative humidity, or with no PAR sensor its day can be
-    told by: none, the one its settings name not among them, or several
-    and none named."""
+class Katzin2021Settings(ConventionalRules):
+    """The rules' settings: their bands, step and cadence
+    (`ConventionalRules`), and GreenLight's setpoints, each with
+    GreenLight's value as its default, by its key in
+    `controls_katzin_2021.json`, and the day they are told by: see each
+    field."""
 
-    identity: Final = PolicyIdentity(name="katzin_2021_controls", version="1")
+    # The heating setpoints, by day and by night, in °C (`tSpDay`,
+    # `tSpNight`).
+    heating_day_c: float = 19.5
+    heating_night_c: float = 18.5
+    # Venting for heat: from how far above the heating setpoint, in K
+    # (`heatDeadZone`).
+    venting_dead_zone_c: NonNegativeFloat = 5.0
+    # Venting for humidity: from a relative humidity, in % (`rhMax`;
+    # GreenLight allows no mechanical dehumidification, `mechAllowed` 0,
+    # so its line starts there).
+    humidity_max_pct: HumidityPct = 87.0
+    # The PAR sensor its day is told by, by its id: none for the house's
+    # only one. And the reading it is day above, in µmol m⁻² s⁻¹: none of
+    # GreenLight's, whose day switch is a weather file's column.
+    day_sensor: Identifier | None = None
+    day_above_umol_m2_s: NonNegativeFloat = 0.0
 
-    def __init__(self, settings: dict[str, JsonValue], seed: int | None) -> None:
-        if seed is not None:
-            raise ValueError("the rules draw nothing: they take no seed")
-        self.settings = Katzin2021Settings.model_validate(settings)
+    def setpoints(self, is_day: float) -> Setpoints:
+        """The setpoints when GreenLight's day switch is `is_day`: 0 by
+        night, 1 by day, and a share between while it ramps."""
+        heating_c = is_day * self.heating_day_c + (1 - is_day) * self.heating_night_c
+        return Setpoints(
+            heating_c=heating_c,
+            venting_c=heating_c + self.venting_dead_zone_c,
+            humidity_pct=self.humidity_max_pct,
+        )
+
+
+class ConventionalController(ABC):
+    """The rules as a policy, wherever their setpoints come from
+    (`_setpoints`): at each decision, the lines worked out from the mean
+    of the latest reading of each of the house's sensors of the air's
+    temperature and relative humidity, and each level rounded and sent
+    when it changes, to every heater and every device that opens its
+    grants let it set. Refused, as an episode starts, with no sensor of the
+    house's air temperature or relative humidity."""
+
+    rules: ConventionalRules
 
     @property
     def decide_every_s(self) -> float:
-        return self.settings.decide_every_s
+        return self.rules.decide_every_s
 
     def start(self, context: CapabilityContext, budget: InformationBudget) -> None:
         self._principal = context.principal
@@ -218,23 +232,26 @@ class Katzin2021Controls:
         for observed, sensed in sensors.items():
             if not sensed:
                 raise ValueError(f"the rules read the house's {observed}: no sensor reads it")
-        sensors[LIGHT] = frozenset({_day_sensor(context, self.settings.day_sensor)})
-        self._readings = LatestReadings(sensors)
+        self._readings = LatestReadings(sensors | self._more_sensors(context))
         self._devices = devices_by_role(context, ROLES)
         self._levels = {device_id: device.low for device_id, (device, _) in self._devices.items()}
         self._changes = dict.fromkeys(self._devices, 0)
+        self._start: datetime | None = None
 
     def decide(self, at: datetime, delivered: Delivery) -> Decision:
+        if self._start is None:
+            self._start = at
         self._readings.read(delivered.observations)
         air_c = self._readings.mean(TEMPERATURE)
         humidity_pct = self._readings.mean(HUMIDITY)
         if air_c is None or humidity_pct is None:
             return Keep()
-        lines = self.settings.lines(air_c, humidity_pct, self._setpoints())
+        time_of_day_s = (at - self._start).total_seconds() % SECONDS_PER_DAY
+        lines = self.rules.lines(air_c, humidity_pct, self._setpoints(time_of_day_s, air_c))
         wanted = {HEATS: lines.heater, OPENS: lines.vents}
         actions = []
         for device_id, (device, role) in self._devices.items():
-            level = _within(device, self.settings.rounded(wanted[role]))
+            level = _within(device, self.rules.rounded(wanted[role]))
             if level == self._levels[device_id]:
                 continue
             self._levels[device_id] = level
@@ -250,12 +267,43 @@ class Katzin2021Controls:
         return Revise(actions=tuple(actions)) if actions else Keep()
 
     def stop(self) -> None:
-        """An episode ends: the next starts afresh."""
+        """An episode ends: its clock is forgotten, and the next starts
+        afresh."""
+        self._start = None
 
-    def _setpoints(self) -> Setpoints:
-        """The setpoints by day while the day sensor's latest reading is
-        above the settings' threshold, and by night otherwise, before it
-        has read too."""
+    def _more_sensors(self, context: CapabilityContext) -> dict[ObservationType, frozenset[str]]:
+        """The sensors it reads besides the air's, by quantity: none."""
+        return {}
+
+    @abstractmethod
+    def _setpoints(self, time_of_day_s: float, air_c: float) -> Setpoints:
+        """The setpoints at a time of the run's day, in seconds from its
+        start's time of day, the air reading `air_c` °C."""
+
+
+class Katzin2021Controls(ConventionalController):
+    """The controller, its devices and sensors from its context: see the
+    module. Refused with settings its settings' model refuses, with a
+    seed, and, as an episode starts, with no sensor of the house's air
+    temperature or relative humidity, or with no PAR sensor its day can be
+    told by: none, the one its settings name not among them, or several
+    and none named."""
+
+    identity: Final = PolicyIdentity(name="katzin_2021_controls", version="1")
+
+    def __init__(self, settings: dict[str, JsonValue], seed: int | None) -> None:
+        if seed is not None:
+            raise ValueError("the rules draw nothing: they take no seed")
+        self.settings = Katzin2021Settings.model_validate(settings)
+        self.rules = self.settings
+
+    def _more_sensors(self, context: CapabilityContext) -> dict[ObservationType, frozenset[str]]:
+        return {LIGHT: frozenset({_day_sensor(context, self.settings.day_sensor)})}
+
+    def _setpoints(self, time_of_day_s: float, air_c: float) -> Setpoints:
+        """GreenLight's setpoints by day while the day sensor's latest
+        reading is above the settings' threshold, and by night otherwise,
+        before it has read too."""
         light = self._readings.mean(LIGHT)
         by_day = light is not None and light > self.settings.day_above_umol_m2_s
         return self.settings.setpoints(1.0 if by_day else 0.0)
