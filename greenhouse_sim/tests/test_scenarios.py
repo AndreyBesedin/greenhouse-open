@@ -11,6 +11,8 @@ def test_registry_contains_exactly_the_configured_greenhouses() -> None:
     assert list(SCENARIO_REGISTRY) == [
         "reference_greenhouse",
         "airflow_box",
+        "benchmark_greenhouse",
+        "benchmark_greenhouse_loops",
         "climate_box",
         "sensor_lab",
         "solar_lab",

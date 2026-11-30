@@ -9,6 +9,30 @@
       "title": "AssetKind",
       "type": "string"
     },
+    "BenchmarkNamed": {
+      "additionalProperties": false,
+      "description": "A benchmark as a score names it: its name, version and digest.",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/Name"
+        },
+        "version": {
+          "exclusiveMinimum": 0,
+          "title": "Version",
+          "type": "integer"
+        },
+        "digest": {
+          "$ref": "#/$defs/Sha256"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "digest"
+      ],
+      "title": "BenchmarkNamed",
+      "type": "object"
+    },
     "Condition": {
       "additionalProperties": false,
       "description": "What a run is made of besides its scenario: its seed, its weather by\nname, and how many whole days it lasts, each its scenario's own when\nnone.",
@@ -515,6 +539,28 @@
       },
       "title": "Keep Deliveries",
       "type": "array"
+    },
+    "benchmark": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BenchmarkNamed"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "reference": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Identifier"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "required": [

@@ -407,6 +407,24 @@
       "title": "Condition",
       "type": "object"
     },
+    "DailyHours": {
+      "additionalProperties": false,
+      "description": "The hours of each of a run's days that a goal holds in: from `from_s`\nto `to_s`, times of the run's day. A window whose end comes before its\nstart runs past midnight, as a night from 19 h to 7 h does.",
+      "properties": {
+        "from_s": {
+          "$ref": "#/$defs/TimeOfDay"
+        },
+        "to_s": {
+          "$ref": "#/$defs/TimeOfDay"
+        }
+      },
+      "required": [
+        "from_s",
+        "to_s"
+      ],
+      "title": "DailyHours",
+      "type": "object"
+    },
     "Decision": {
       "oneOf": [
         {
@@ -578,6 +596,14 @@
             }
           ],
           "title": "Compute Budget S"
+        },
+        "goals": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Goal"
+          },
+          "title": "Goals",
+          "type": "array"
         }
       },
       "required": [
@@ -762,6 +788,76 @@
         "standard_deviation"
       ],
       "title": "ForecastUncertainty",
+      "type": "string"
+    },
+    "Goal": {
+      "additionalProperties": false,
+      "description": "An experiment's objective or constraint: what is measured, in which\nunit, and which way, or within which bounds; and the hours of the day it\nholds in, none for all day, so that a band by day and another by night\nare two goals, each with its hours.",
+      "properties": {
+        "goal_id": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "description": {
+          "$ref": "#/$defs/Name"
+        },
+        "unit": {
+          "$ref": "#/$defs/Name"
+        },
+        "sense": {
+          "$ref": "#/$defs/GoalSense"
+        },
+        "low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Low"
+        },
+        "high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "High"
+        },
+        "hours": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DailyHours"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "goal_id",
+        "description",
+        "unit",
+        "sense"
+      ],
+      "title": "Goal",
+      "type": "object"
+    },
+    "GoalSense": {
+      "enum": [
+        "minimise",
+        "maximise",
+        "within"
+      ],
+      "title": "GoalSense",
       "type": "string"
     },
     "Harvest": {
@@ -2039,6 +2135,11 @@
       ],
       "title": "TargetSet",
       "type": "object"
+    },
+    "TimeOfDay": {
+      "exclusiveMaximum": 86400.0,
+      "minimum": 0.0,
+      "type": "number"
     },
     "Timing": {
       "oneOf": [

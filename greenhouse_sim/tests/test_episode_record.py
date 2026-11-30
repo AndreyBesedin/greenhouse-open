@@ -165,6 +165,8 @@ def test_a_record_names_its_run_its_policy_its_software_and_each_decision(
         "decide_every_s": HOUR_S,
         "plan_id": "policy",
         "compute_budget_s": None,
+        # On no benchmark, its context gave it no goals.
+        "goals": (),
     }
     assert record.policy.budget == OBSERVATIONS_ONLY
     software = record.software

@@ -62,7 +62,9 @@ from typing import Final, cast
 
 from greenhouse_protocol import experiment as records
 from greenhouse_protocol.actions import Identifier
+from greenhouse_protocol.benchmark import CadenceBounds
 from greenhouse_protocol.budget import OBSERVATIONS_ONLY, InformationBudget
+from greenhouse_protocol.context import Goal
 from greenhouse_protocol.contracts.consumer import (
     EventBatch,
     ForecastBatch,
@@ -160,6 +162,10 @@ class Episode:
     compute_budget_s: float | None = None
     # What it is given besides the observations and the clock.
     budget: InformationBudget = OBSERVATIONS_ONLY
+    # Its benchmark's goals, which its policy's context gives, and the
+    # bounds of the policy's cadence: none and any, on no benchmark.
+    goals: tuple[Goal, ...] = ()
+    cadence: CadenceBounds | None = None
 
 
 class Given(BaseModel):
@@ -325,6 +331,7 @@ def carry_out_episode(
             plan_id=episode.plan_id,
             budget=summary.budget,
             compute_budget_s=episode.compute_budget_s,
+            goals=episode.goals,
         ),
         software=software(),
         trace=ran.trace,
@@ -381,8 +388,19 @@ def _play(
             f"not at {episode.end_s:.15g} s"
         )
     policy = episode.policy.make() if isinstance(episode.policy, PolicyEntry) else episode.policy
+    if episode.cadence is not None and not episode.cadence.holds(policy.decide_every_s):
+        raise ValueError(
+            f"the policy decides every {policy.decide_every_s:g} s: its benchmark's policies"
+            f" decide every {episode.cadence.least_s:g} to {episode.cadence.most_s:g} s"
+        )
     moments = _decision_moments(policy.decide_every_s, episode.end_s, played.end_s)
-    port = RunPolicyPort(played, episode.principal, budget=episode.budget, forecasters=forecasters)
+    port = RunPolicyPort(
+        played,
+        episode.principal,
+        budget=episode.budget,
+        forecasters=forecasters,
+        goals=episode.goals,
+    )
     budget = port.budget()
     policy.start(port.context(), budget)
     steering = Steering(port, episode.plan_id)

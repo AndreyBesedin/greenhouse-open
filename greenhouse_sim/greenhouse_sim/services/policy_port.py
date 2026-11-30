@@ -38,7 +38,7 @@ from datetime import datetime
 from typing import Final, Protocol
 
 from greenhouse_protocol.budget import OBSERVATIONS_ONLY, InformationBasis, InformationBudget
-from greenhouse_protocol.context import CapabilityContext
+from greenhouse_protocol.context import CapabilityContext, Goal
 from greenhouse_protocol.contracts.consumer import (
     EventBatch,
     ForecastBatch,
@@ -147,10 +147,14 @@ class RunPolicyPort:
         *,
         budget: InformationBudget = OBSERVATIONS_ONLY,
         forecasters: Sequence[Forecaster] = (PERSISTENCE,),
+        goals: Sequence[Goal] = (),
     ) -> None:
         self._played = played
         self.principal = principal
         self._budget = budget
+        # An experiment's goals, its benchmark's (decision 0081): its
+        # context's, which the run's own gives none of.
+        self._goals = tuple(goals)
         self._forecasters = self._served(budget, forecasters)
         self._lock = threading.Lock()
         self._cursors = Cursors()
@@ -168,7 +172,10 @@ class RunPolicyPort:
         return run_descriptor(self._played.state())
 
     def context(self) -> CapabilityContext:
-        return self._played.context(self.principal)
+        context = self._played.context(self.principal)
+        if not self._goals:
+            return context
+        return CapabilityContext.model_validate({**context.model_dump(), "goals": self._goals})
 
     def budget(self) -> InformationBudget:
         return self._budget

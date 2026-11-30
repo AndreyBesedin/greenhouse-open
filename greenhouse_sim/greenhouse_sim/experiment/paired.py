@@ -20,6 +20,19 @@ into a directory of its own:
   and the run it carried out (`evaluation.scoring`): beside its record,
   never in its digest.
 
+An experiment may name the benchmark it runs (P25.4, decision 0081), by
+name, version and digest, a packaged one (`greenhouse_sim.benchmarks`) or
+one given, and the reference of the benchmark's it runs as, if any. The
+runner then refuses it, naming each departure, unless it is the benchmark's
+own: its scenario, layout and models, the reference's where it states its
+own; some of the benchmark's tuning conditions, or all its held-out ones, in
+its order; its episodes' end, compute budget and information budget, the
+reference's where it states its own; its principal; and that principal's
+grants, as the simulator authorises them. Each policy's context gives the
+benchmark's goals, and its cadence is held to the benchmark's bounds. Its
+episodes are scored on the benchmark (`evaluation.scoring`), and their
+scores name it.
+
 A record is checked by running its episode again from what it names, its
 policy made again from its entry, and comparing the digests
 (`check_record`): the test of a deterministic replay decision 0061 asks of
@@ -32,13 +45,18 @@ simulator's (decision 0052), given to `run`, `check` and `score` alike.
 """
 
 import hashlib
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Annotated, Final, Self, TextIO
 
 from greenhouse_protocol import experiment as records
 from greenhouse_protocol.actions import Identifier
-from greenhouse_protocol.benchmark import EpisodeScores
+from greenhouse_protocol.benchmark import (
+    Benchmark,
+    BenchmarkNamed,
+    BenchmarkScenario,
+    EpisodeScores,
+)
 from greenhouse_protocol.budget import OBSERVATIONS_ONLY, InformationBudget
 from greenhouse_protocol.contracts.policy import Delivery
 from greenhouse_protocol.plan import Principal
@@ -53,6 +71,8 @@ from pydantic import (
     model_validator,
 )
 
+from greenhouse_sim.benchmarks import benchmark_named
+from greenhouse_sim.domain.parts import Part
 from greenhouse_sim.evaluation.scoring import score_episode
 from greenhouse_sim.experiment import (
     PLAN_ID,
@@ -63,9 +83,11 @@ from greenhouse_sim.experiment import (
     made_from,
 )
 from greenhouse_sim.json_schemas import JSON_SCHEMA_DIALECT
-from greenhouse_sim.services.errors import ServiceError
+from greenhouse_sim.scenarios.layout_files import DEFAULT_LAYOUT
+from greenhouse_sim.services.errors import NotFound, ServiceError
 from greenhouse_sim.services.runs import started_duration_s, started_weather
-from greenhouse_sim.services.scenarios import scenario
+from greenhouse_sim.services.scenario_files import file_digest
+from greenhouse_sim.services.scenarios import run_manifest, scenario
 from greenhouse_sim.services.simulator import Simulator
 
 # What the runner writes in its directory.
@@ -118,18 +140,28 @@ class Experiment(BaseModel):
     compute_budget_s: PositiveFloat | None = None
     budget: InformationBudget = OBSERVATIONS_ONLY
     keep_deliveries: tuple[NonNegativeInt, ...] = ()
+    # The benchmark it runs, and the reference of the benchmark's it runs
+    # as, if any: none on no benchmark.
+    benchmark: BenchmarkNamed | None = None
+    reference: Identifier | None = None
 
-    def episodes(self) -> Iterator[tuple[records.EpisodePlace, Episode]]:
-        """Each episode, with its place, in the file's order."""
+    def episodes(
+        self, benchmark: Benchmark | None = None
+    ) -> Iterator[tuple[records.EpisodePlace, Episode]]:
+        """Each episode, with its place, in the file's order: on `benchmark`,
+        its policy's context given the benchmark's goals, and its cadence
+        held to the benchmark's bounds."""
         for at, condition in enumerate(self.conditions):
             for which, policy in enumerate(self.policies):
                 for entry in policy.entries():
                     place = records.EpisodePlace(
                         experiment_id=self.experiment_id, condition=at, policy=which
                     )
-                    yield place, self._episode(entry, condition)
+                    yield place, self._episode(entry, condition, benchmark)
 
-    def _episode(self, entry: PolicyEntry, condition: records.Condition) -> Episode:
+    def _episode(
+        self, entry: PolicyEntry, condition: records.Condition, benchmark: Benchmark | None
+    ) -> Episode:
         return Episode(
             scenario_id=self.scenario_id,
             policy=entry,
@@ -140,7 +172,15 @@ class Experiment(BaseModel):
             plan_id=self.plan_id,
             compute_budget_s=self.compute_budget_s,
             budget=self.budget,
+            goals=() if benchmark is None else benchmark.context_goals(),
+            cadence=None if benchmark is None else benchmark.episodes.cadence,
         )
+
+    @model_validator(mode="after")
+    def _a_reference_of_a_benchmark(self) -> Self:
+        if self.reference is not None and self.benchmark is None:
+            raise ValueError("an experiment runs as a reference of the benchmark it names")
+        return self
 
     @model_validator(mode="after")
     def _kept_are_its_episodes(self) -> Self:
@@ -157,13 +197,28 @@ def experiment_json_schema() -> dict[str, JsonValue]:
 
 
 def run_experiment(
-    simulator: Simulator, given: bytes, out: Path, *, said: Callable[[str], None] = print
+    simulator: Simulator,
+    given: bytes,
+    out: Path,
+    *,
+    said: Callable[[str], None] = print,
+    benchmarks: Sequence[Benchmark] = (),
 ) -> list[records.EpisodeRecord]:
     """Runs the experiment `given`, a file's bytes, into `out`, a directory
-    that does not exist or is empty: see the module. Every condition is
-    checked against the scenario before any episode runs. `said` is told of
-    each episode as it ends, its scores written."""
+    that does not exist or is empty: see the module. The benchmark it names
+    is looked up among the packaged ones and `benchmarks`, and the
+    experiment refused if it departs from it. Every condition is checked
+    against the scenario before any episode runs. `said` is told of each
+    episode as it ends, its scores written."""
     experiment = Experiment.model_validate_json(given)
+    benchmark = experiment_benchmark(experiment, benchmarks)
+    if benchmark is not None:
+        departures = departures_from(simulator, experiment, benchmark)
+        if departures:
+            raise ValueError(
+                f"the experiment departs from benchmark {benchmark.name!r} version"
+                f" {benchmark.version}: {'; '.join(departures)}"
+            )
     _check_conditions(simulator, experiment)
     if out.exists() and any(out.iterdir()):
         raise ValueError(f"{out} holds files already: an experiment is written where none are")
@@ -173,7 +228,7 @@ def run_experiment(
     digest = hashlib.sha256(given).hexdigest()
     (out / DIGEST_FILE).write_text(f"{digest}  {EXPERIMENT_FILE}\n")
     written = []
-    for number, (place, episode) in enumerate(experiment.episodes()):
+    for number, (place, episode) in enumerate(experiment.episodes(benchmark)):
         if number in experiment.keep_deliveries:
             (out / DELIVERIES).mkdir(exist_ok=True)
             with (out / DELIVERIES / f"{number}.jsonl").open("w") as kept:
@@ -185,7 +240,9 @@ def run_experiment(
         record = carried.record
         (out / EPISODES / f"{number}.json").write_text(record.model_dump_json(indent=2))
         # Its policy stopped: the evaluator reads the run it carried out.
-        _write_scores(out, number, score_episode(simulator, record, carried.run))
+        _write_scores(
+            out, number, score_episode(simulator, record, carried.run, benchmark=benchmark)
+        )
         assert record.policy.made is not None
         said(
             f"episode {number}: condition {place.condition}, policy {place.policy}, "
@@ -193,6 +250,118 @@ def run_experiment(
         )
         written.append(record)
     return written
+
+
+def experiment_benchmark(
+    experiment: Experiment, benchmarks: Sequence[Benchmark] = ()
+) -> Benchmark | None:
+    """The benchmark an experiment names, among the packaged ones and
+    `benchmarks`, refused if none is the one it names; none if it names
+    none."""
+    if experiment.benchmark is None:
+        return None
+    return benchmark_named(experiment.benchmark, benchmarks)
+
+
+def departures_from(
+    simulator: Simulator, experiment: Experiment, benchmark: Benchmark
+) -> tuple[str, ...]:
+    """How an experiment departs from the benchmark it names, each said:
+    nothing when it is the benchmark's own (see the module). As a reference,
+    it takes the reference's scenario, budget and compute budget where the
+    reference states its own."""
+    reference = None
+    if experiment.reference is not None:
+        reference = benchmark.reference(experiment.reference)
+        if reference is None:
+            return (f"the benchmark has no reference {experiment.reference!r}",)
+    stated = benchmark.scenario
+    budget = benchmark.episodes.budget
+    compute_budget_s = benchmark.episodes.compute_budget_s
+    if reference is not None:
+        stated = reference.scenario or stated
+        budget = reference.budget or budget
+        compute_budget_s = reference.compute_budget_s or compute_budget_s
+    departures = list(_scenario_departures(simulator, experiment, stated))
+    held_out = benchmark.conditions.held_out
+    tuning = set(benchmark.conditions.tuning)
+    if experiment.conditions != held_out and not set(experiment.conditions) <= tuning:
+        departures.append(
+            "its conditions are neither some of the benchmark's tuning conditions nor all its"
+            " held-out ones, in its order"
+        )
+    if experiment.end_s != benchmark.episodes.end_s:
+        departures.append(
+            f"its episodes end at {experiment.end_s:g} s, not {benchmark.episodes.end_s:g} s"
+        )
+    if experiment.compute_budget_s != compute_budget_s:
+        given = experiment.compute_budget_s
+        departures.append(
+            f"its compute budget is {'none' if given is None else f'{given:g} s'},"
+            f" not {compute_budget_s:g} s"
+        )
+    if experiment.budget != budget:
+        departures.append(
+            f"its information budget is {experiment.budget.budget_id!r}, not {budget.budget_id!r}"
+            " as the benchmark states it"
+        )
+    if experiment.principal != benchmark.principal:
+        departures.append(
+            f"its principal is {experiment.principal.id!r}, not {benchmark.principal.id!r}"
+        )
+    elif set(simulator.authorisation.grants_of(experiment.principal)) != set(benchmark.grants):
+        departures.append(
+            f"its principal {experiment.principal.id!r} is granted other than the benchmark's"
+            " grants"
+        )
+    return tuple(departures)
+
+
+def _scenario_departures(
+    simulator: Simulator, experiment: Experiment, stated: BenchmarkScenario
+) -> Iterator[str]:
+    """How an experiment's scenario departs from the one its benchmark, or
+    its reference, states: its id, its layout, its models and its file."""
+    if experiment.scenario_id != stated.scenario_id:
+        yield f"its scenario is {experiment.scenario_id!r}, not {stated.scenario_id!r}"
+        return
+    if (experiment.layout or DEFAULT_LAYOUT) != stated.layout:
+        yield f"its layout is {experiment.layout!r}, not {stated.layout!r}"
+    catalogue = simulator.catalogue
+    try:
+        manifest = run_manifest(catalogue, experiment.scenario_id)
+    except NotFound:
+        yield f"there is no scenario {experiment.scenario_id!r}"
+        return
+    crop_set = manifest.parameter_set
+    grown_with = None if crop_set is None else records.ParameterSetRan(**crop_set.model_dump())
+    models = {
+        str(part): records.ModelRan(
+            part=part,
+            model=ran.model,
+            version=ran.version,
+            parameter_set=grown_with if part == Part.CROP else None,
+        )
+        for part, ran in manifest.models.items()
+    }
+    named = {model.part: model for model in stated.models}
+    for part in sorted(models.keys() | named.keys()):
+        if models.get(part) != named.get(part):
+            given, wanted = _model_said(models.get(part)), _model_said(named.get(part))
+            yield f"its {part} is {given}, not {wanted}"
+    digest = file_digest(catalogue, simulator.runs, experiment.scenario_id)
+    if digest != stated.file_sha256:
+        its_file, stated_file = digest or "packaged", stated.file_sha256 or "packaged"
+        yield f"its scenario's file is {its_file}, not {stated_file}"
+
+
+def _model_said(model: records.ModelRan | None) -> str:
+    if model is None:
+        return "none"
+    said = f"{model.model} version {model.version}"
+    if model.parameter_set is not None:
+        said += f" under {model.parameter_set.name} version {model.parameter_set.version}"
+    return said
 
 
 def _keep(file: TextIO, delivered: Delivery) -> None:
@@ -234,19 +403,21 @@ def check_record(simulator: Simulator, record: records.EpisodeRecord) -> Checked
     return Checked(recorded=record.digest, again=_again(simulator, record).record.digest)
 
 
-def score_record(simulator: Simulator, record: records.EpisodeRecord) -> EpisodeScores:
+def score_record(
+    simulator: Simulator, record: records.EpisodeRecord, benchmark: Benchmark | None = None
+) -> EpisodeScores:
     """A record's scores, as the runner writes them beside it: its episode
-    run again, as `check_record` runs it, and scored from the record as it
-    was written and the run it carries out again, if its digest is the
-    record's. Refused, saying why, when it is another, and as
-    `check_record` refuses a record."""
+    run again, as `check_record` runs it, and scored on `benchmark`, if any,
+    from the record as it was written and the run it carries out again, if
+    its digest is the record's. Refused, saying why, when it is another, and
+    as `check_record` refuses a record."""
     again = _again(simulator, record)
     if again.record.digest != record.digest:
         raise ValueError(
             f"it replays to another digest: the record's {record.digest},"
             f" again {again.record.digest}"
         )
-    return score_episode(simulator, record, again.run)
+    return score_episode(simulator, record, again.run, benchmark=benchmark)
 
 
 def score_experiment(
@@ -258,19 +429,23 @@ def score_experiment(
     there; `said` is told of each. Gives the numbers of the records not
     scored: one that cannot be read as a record, that replays to another
     digest, or that `check_record` refuses, each said with why. The scores
-    already beside a record not scored are left as they are. Refused for a
-    directory that holds no record."""
+    already beside a record not scored are left as they are. Each is scored
+    on the benchmark the directory's experiment names, if it names one.
+    Refused for a directory that holds no record."""
     numbered = sorted(
         (int(path.stem), path) for path in (out / EPISODES).glob("*.json") if path.stem.isdecimal()
     )
     if not numbered:
         raise ValueError(f"{out} holds no episode's record to score")
+    benchmark = experiment_benchmark(
+        Experiment.model_validate_json((out / EXPERIMENT_FILE).read_bytes())
+    )
     (out / SCORES).mkdir(exist_ok=True)
     not_scored = []
     for number, path in numbered:
         try:
             record = records.EpisodeRecord.model_validate_json(path.read_bytes())
-            scores = score_record(simulator, record)
+            scores = score_record(simulator, record, benchmark)
         except (OSError, ValueError, ServiceError) as error:
             said(f"episode {number}: not scored: {refusal(error)}")
             not_scored.append(number)
@@ -311,5 +486,6 @@ def _again(simulator: Simulator, record: records.EpisodeRecord) -> EpisodeCarrie
         plan_id=record.policy.plan_id,
         compute_budget_s=record.policy.compute_budget_s,
         budget=record.policy.budget,
+        goals=record.policy.goals,
     )
     return carry_out_episode(simulator, episode, place=record.place)
