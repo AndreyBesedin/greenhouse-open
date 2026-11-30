@@ -109,7 +109,13 @@ from greenhouse_sim.scenarios.layout_files import DEFAULT_LAYOUT
 from greenhouse_sim.services import scenario_files
 from greenhouse_sim.services.checkpoints import make_checkpoint
 from greenhouse_sim.services.climate_runs import checked_actions, run_schedule
-from greenhouse_sim.services.crop_log import CropActionDone, crop_actions_done, crop_records
+from greenhouse_sim.services.crop import scenario_crop
+from greenhouse_sim.services.crop_log import (
+    WALK_S,
+    CropActionDone,
+    crop_actions_done,
+    crop_records,
+)
 from greenhouse_sim.services.errors import Conflict, InvalidRequest, NotFound, ServiceError
 from greenhouse_sim.services.fields import air_through_a_run
 from greenhouse_sim.services.gateway import (
@@ -413,17 +419,20 @@ class _LiveDay:
     """The day a stepped playback has worked out only as far as its clock has
     needed (`step_to`), not to its end: its sensors' readings taken so far,
     whenever each is delivered, those taken at every moment up to
-    `taken_through_s`; and its crop's records, with the count of its plan's
-    changes they were worked out under. A change of the plan from a moment
-    drops the readings taken from it, which are taken again under the plan
-    as it is."""
+    `taken_through_s`; and its crop's records. A change of the plan from a
+    moment drops the readings taken from it, which are taken again under
+    the plan as it is; and its crop's records, only if it comes before
+    `crop_from_s`, the end of the last of the crop's steps that its walk
+    finds ended, before which the records depend on the air: its harvests
+    and crop actions are at the day's start, and the walk finds the crop as
+    those steps left it."""
 
     day: int
     through_s: float
     readings: list[Observation]
     taken_through_s: float
     crop: tuple[list[Observation], list[Event], list[CropActionDone]] | None = None
-    crop_changes: int = -1
+    crop_from_s: float = -math.inf
 
 
 def delivered(record: Observation | Event) -> datetime:
@@ -1284,8 +1293,9 @@ class Playback:
             ]
             if self._stopped.is_set():
                 return False
-            crop = live.crop
-            if crop is None or live.crop_changes != changes:
+            crop, crop_from = live.crop, live.crop_from_s
+            recrop = crop is None or (again is not None and again < crop_from)
+            if recrop:
                 walked, harvests = crop_records(self._simulator, run, day, self.start, self.run_id)
                 done: list[CropActionDone] = (
                     crop_actions_done(self._simulator, run, day, self.start, assigned)
@@ -1293,6 +1303,8 @@ class Playback:
                     else []
                 )
                 crop = (walked, harvests, done)
+                step_s = scenario_crop(self._simulator, run).growth.step_s
+                crop_from = day_start + math.floor(WALK_S / step_s) * step_s
             if self._stopped.is_set():
                 return False
             heated = heat_records(
@@ -1305,6 +1317,7 @@ class Playback:
             with self._lock:
                 self._failure = error
             return False
+        assert crop is not None  # worked out when it was none
         walked, harvests, done = crop
         start_s, end_s = (-math.inf if day == 0 else day_start), day_end
         delivered_in_day = [
@@ -1323,7 +1336,6 @@ class Playback:
             if whole
             else (self._observations.live(observations), self._events.live(events))
         )
-        recrop = live.crop is None or live.crop_changes != changes
         with self._lock:
             self._advance()
             if changes != self._changes:
@@ -1341,7 +1353,7 @@ class Playback:
                     readings=readings,
                     taken_through_s=through,
                     crop=crop,
-                    crop_changes=changes,
+                    crop_from_s=crop_from,
                 )
             )
             if done and recrop:
