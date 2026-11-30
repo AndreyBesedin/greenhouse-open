@@ -14,7 +14,7 @@ from greenhouse_protocol.benchmark import (
     packaged_measure,
 )
 from greenhouse_protocol.budget import InformationBudget
-from greenhouse_protocol.context import Goal, GoalSense
+from greenhouse_protocol.context import DailyHours, Goal, GoalSense
 from greenhouse_protocol.contracts.policy import Keep, PolicyIdentity
 from greenhouse_protocol.experiment import (
     Condition,
@@ -35,6 +35,7 @@ from greenhouse_protocol.measuring import (
     quantile,
     record_values,
     series_value,
+    within_hours,
 )
 from greenhouse_protocol.outcome import ActionOutcome, OutcomeStatus
 from greenhouse_protocol.plan import At, ExecutorKind, ExecutorRef, Principal, PrincipalKind
@@ -327,3 +328,56 @@ def test_the_priced_score_is_not_comparable_when_a_measure_it_weighs_is_not() ->
         priced_value(priced, VALUES, {k: v for k, v in PRICES.items() if k != "heat"})
     with pytest.raises(ValueError, match="weighs 'heat-given': give its value"):
         priced_value(priced, {k: v for k, v in VALUES.items() if k.name != "heat-given"}, PRICES)
+
+
+# A goal's hours, narrowing a window (P25.4).
+
+NIGHT = DailyHours(from_s=19 * 3600.0, to_s=7 * 3600.0)
+DAY = DailyHours(from_s=7 * 3600.0, to_s=19 * 3600.0)
+
+
+@pytest.mark.parametrize(
+    ("within", "hours", "narrowed"),
+    [
+        # From noon to noon: the night between, joined at midnight.
+        ([(12 * 3600.0, 36 * 3600.0)], NIGHT, [(19 * 3600.0, 31 * 3600.0)]),
+        # Two whole days: the first night's end, the night between, and the
+        # second night's start.
+        (
+            [(0.0, 2 * 86400.0)],
+            NIGHT,
+            [(0.0, 7 * 3600.0), (19 * 3600.0, 31 * 3600.0), (43 * 3600.0, 2 * 86400.0)],
+        ),
+        # Two days less a day's warm-up: the second day's daytime.
+        ([(86400.0, 2 * 86400.0)], DAY, [(31 * 3600.0, 43 * 3600.0)]),
+        # A window within the night, all of it.
+        ([(20 * 3600.0, 22 * 3600.0)], NIGHT, [(20 * 3600.0, 22 * 3600.0)]),
+        # A window within the day, none of it.
+        ([(8 * 3600.0, 18 * 3600.0)], NIGHT, []),
+        # All day: the window as it is.
+        ([(3600.0, 7200.0), (9000.0, 9600.0)], None, [(3600.0, 7200.0), (9000.0, 9600.0)]),
+    ],
+)
+def test_a_window_narrowed_to_a_goals_hours(
+    within: list[tuple[float, float]],
+    hours: DailyHours | None,
+    narrowed: list[tuple[float, float]],
+) -> None:
+    assert within_hours(within, hours) == narrowed
+
+
+def test_a_band_by_night_counts_its_nights_hours_alone() -> None:
+    """2 K under the night's band all day and night for two days: the
+    night's hours alone count, 24 h, so 48 K·h."""
+    goal = Goal(
+        goal_id="air-temperature-by-night",
+        description="The air between 15 and 22 °C by night.",
+        unit="°C",
+        sense=GoalSense.WITHIN,
+        low=15.0,
+        high=22.0,
+        hours=NIGHT,
+    )
+    definition = packaged_measure("temperature-outside-band-by-night", 1)
+    window = within_hours([(0.0, 2 * 86400.0)], goal.hours)
+    assert series_value(definition, [(0.0, 13.0)], window, goal=goal) == pytest.approx(48.0)

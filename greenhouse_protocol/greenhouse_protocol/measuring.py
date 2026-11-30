@@ -10,8 +10,9 @@ anyone, and by hand.
   fruit: `(moment, amount)`.
 - **The window** is its intervals, `[from, to)` in seconds, in order and
   apart: the measure's window, and, for a measure against a goal, only the
-  hours its goal holds in. Working them out from a benchmark's warm-up and
-  a goal's hours is its evaluator's.
+  hours its goal holds in (`within_hours`, a run's start its first
+  midnight). Working the measure's window out from a benchmark's warm-up is
+  its evaluator's.
 
 `series_value` gives an instrument's measure of one series, such as one
 device's levels; `record_values` a record's measure of an episode's record;
@@ -40,7 +41,7 @@ from greenhouse_protocol.benchmark import (
     Per,
     RecordField,
 )
-from greenhouse_protocol.context import Goal, GoalSense
+from greenhouse_protocol.context import DailyHours, Goal, GoalSense
 from greenhouse_protocol.experiment import EpisodeRecord
 from greenhouse_protocol.outcome import OutcomeStatus
 
@@ -59,6 +60,43 @@ def _check_window(within: Sequence[Interval]) -> None:
                 "a window's intervals are in order, apart, and each ends after it starts"
             )
         previous_end = end
+
+
+def _daily_spans(hours: DailyHours) -> list[Interval]:
+    """A day's spans of its hours, from its midnight: one, or two for hours
+    that run past midnight."""
+    if hours.from_s < hours.to_s:
+        return [(hours.from_s, hours.to_s)]
+    return [(0.0, hours.to_s), (hours.from_s, SECONDS_PER_DAY)]
+
+
+def within_hours(within: Sequence[Interval], hours: DailyHours | None) -> list[Interval]:
+    """A window narrowed to the hours of each day that a goal holds in: the
+    parts of its intervals whose times of the run's day are within them, the
+    run's start its first midnight, parts that meet at midnight joined. All
+    of it for a goal that holds all day: a night from 19 h to 7 h, over a
+    window from 12 h of the first day to 12 h of the second, is 19 h of the
+    first day to 7 h of the second."""
+    _check_window(within)
+    if hours is None:
+        return list(within)
+    narrowed: list[Interval] = []
+    for start, end in within:
+        day_start = floor(start / SECONDS_PER_DAY) * SECONDS_PER_DAY
+        while day_start < end:
+            for span_from, span_to in _daily_spans(hours):
+                part_from, part_to = (
+                    max(start, day_start + span_from),
+                    min(end, day_start + span_to),
+                )
+                if part_from >= part_to:
+                    continue
+                if narrowed and narrowed[-1][1] == part_from:
+                    narrowed[-1] = (narrowed[-1][0], part_to)
+                else:
+                    narrowed.append((part_from, part_to))
+            day_start += SECONDS_PER_DAY
+    return narrowed
 
 
 def _sample_times(samples: Sequence[Sample]) -> list[float]:

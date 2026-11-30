@@ -19,7 +19,7 @@ world works:
   instant;
 - **the gateway's limits** and **the principal's grants;**
 - **an experiment's goals and constraints,** each named, with its unit and
-  bound.
+  bound, and the hours of the day it holds in, if not all day (version 2).
 
 A policy names its devices, targets and sensors from the context, never by
 hand. The record is versioned (`context_version`): a reader that knows an
@@ -49,7 +49,12 @@ from greenhouse_protocol.plan import Principal
 
 type Name = Annotated[str, StringConstraints(min_length=1)]
 
-CAPABILITY_CONTEXT_VERSION: Final = 1
+# Version 2: a goal may name the hours of the day it holds in.
+CAPABILITY_CONTEXT_VERSION: Final = 2
+SECONDS_PER_DAY: Final = 86400.0
+# A time of a run's day: seconds after its midnight, as a controller's day
+# and night are given.
+type TimeOfDay = Annotated[float, Field(ge=0.0, lt=SECONDS_PER_DAY)]
 # The crop actions, each of which names a plant.
 PLANT_ACTIONS: Final = frozenset(
     {
@@ -228,9 +233,34 @@ class GoalSense(StrEnum):
     WITHIN = "within"
 
 
+class DailyHours(BaseModel):
+    """The hours of each of a run's days that a goal holds in: from `from_s`
+    to `to_s`, times of the run's day. A window whose end comes before its
+    start runs past midnight, as a night from 19 h to 7 h does."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
+
+    from_s: TimeOfDay
+    to_s: TimeOfDay
+
+    @model_validator(mode="after")
+    def _some_hours(self) -> Self:
+        if self.from_s == self.to_s:
+            raise ValueError("a goal's hours end where they start: it holds all day, or never")
+        return self
+
+    def holds_at(self, time_of_day_s: float) -> bool:
+        """Whether a time of the run's day is within the hours."""
+        if self.from_s < self.to_s:
+            return self.from_s <= time_of_day_s < self.to_s
+        return time_of_day_s >= self.from_s or time_of_day_s < self.to_s
+
+
 class Goal(BaseModel):
     """An experiment's objective or constraint: what is measured, in which
-    unit, and which way, or within which bounds."""
+    unit, and which way, or within which bounds; and the hours of the day it
+    holds in, none for all day, so that a band by day and another by night
+    are two goals, each with its hours."""
 
     model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
 
@@ -240,6 +270,7 @@ class Goal(BaseModel):
     sense: GoalSense
     low: float | None = None
     high: float | None = None
+    hours: DailyHours | None = None
 
     @model_validator(mode="after")
     def _bounds_with_its_sense(self) -> Self:
@@ -256,7 +287,7 @@ class CapabilityContext(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
 
-    context_version: Literal[1] = CAPABILITY_CONTEXT_VERSION
+    context_version: Literal[2] = CAPABILITY_CONTEXT_VERSION
     run_id: Name
     epoch: Annotated[int, Field(ge=0)]
     greenhouse_id: Name
