@@ -1,9 +1,9 @@
 """Every JSON Schema the protocol publishes, from one list: the records a
 run's gateway takes and writes, and what its routes answer (decision 0046),
 what a policy's port answers beside them (decision 0061), an episode's
-record (P23.2), and a benchmark's measure and an episode's scores (P25.1),
-each committed file its model's export in the 2020-12 dialect, written one
-way. They live in the
+record (P23.2), a benchmark's measure and an episode's scores (P25.1), a
+benchmark (P25.4) and a baseline's provenance (P25.5), each committed file
+its model's export in the 2020-12 dialect, written one way. They live in the
 package (`greenhouse_protocol/schemas/`), for a consumer, a platform or an
 executor in another language to check documents against.
 
@@ -23,6 +23,7 @@ from pydantic import BaseModel
 
 from greenhouse_protocol.assignment import Assignment, ExecutionReport
 from greenhouse_protocol.authorisation import AuthorisationConfig
+from greenhouse_protocol.baseline import BaselineProvenance
 from greenhouse_protocol.benchmark import Benchmark, EpisodeScores, MeasureDefinition
 from greenhouse_protocol.budget import InformationBudget
 from greenhouse_protocol.context import CapabilityContext
@@ -56,6 +57,7 @@ PUBLISHED: Final[dict[str, type[BaseModel]]] = {
     "measure-definition.schema.json": MeasureDefinition,
     "episode-scores.schema.json": EpisodeScores,
     "benchmark.schema.json": Benchmark,
+    "baseline-provenance.schema.json": BaselineProvenance,
 }
 
 

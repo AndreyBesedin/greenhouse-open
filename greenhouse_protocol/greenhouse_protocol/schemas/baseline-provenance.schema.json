@@ -1,0 +1,327 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ActionGiven": {
+      "additionalProperties": false,
+      "description": "An action a baseline gives: its kind, and the devices it gives it to\nby what they do, as a context names it (`heats`, `opens`); none for a\nkind that acts on no device.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ActionKind"
+        },
+        "does": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Name"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "ActionGiven",
+      "type": "object"
+    },
+    "ActionKind": {
+      "enum": [
+        "set_level",
+        "set_target",
+        "water",
+        "harvest",
+        "lower",
+        "remove_leaf",
+        "inspect"
+      ],
+      "title": "ActionKind",
+      "type": "string"
+    },
+    "BaselineParameter": {
+      "additionalProperties": false,
+      "description": "A number a baseline's rules take: its value, its unit, and where the\nvalue comes from.",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "unit": {
+          "$ref": "#/$defs/Name"
+        },
+        "source": {
+          "$ref": "#/$defs/Name"
+        }
+      },
+      "required": [
+        "name",
+        "value",
+        "unit",
+        "source"
+      ],
+      "title": "BaselineParameter",
+      "type": "object"
+    },
+    "BaselineSource": {
+      "additionalProperties": false,
+      "description": "Where a baseline's rules come from: the publication or dataset, or\nthe repository for an own rule; its DOI or address; its licence; its\nversion or commit; and the file or section its rules come from, an own\nrule's module.",
+      "properties": {
+        "citation": {
+          "$ref": "#/$defs/Name"
+        },
+        "address": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Name"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "licence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Name"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "version": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Name"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "section": {
+          "$ref": "#/$defs/Name"
+        }
+      },
+      "required": [
+        "citation",
+        "section"
+      ],
+      "title": "BaselineSource",
+      "type": "object"
+    },
+    "Factory": {
+      "pattern": "^[A-Za-z_][\\w.]*:[A-Za-z_][\\w.]*$",
+      "type": "string"
+    },
+    "Fidelity": {
+      "description": "How faithful a baseline is to its source (decision 0081).",
+      "enum": [
+        "exact",
+        "adapted",
+        "proxy",
+        "own_rule"
+      ],
+      "title": "Fidelity",
+      "type": "string"
+    },
+    "Identifier": {
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_.-]+$",
+      "type": "string"
+    },
+    "Information": {
+      "description": "What a policy is given to decide with, against what every matched\npolicy is (decisions 0061 and 0081).",
+      "enum": [
+        "matched",
+        "privileged",
+        "oracle"
+      ],
+      "title": "Information",
+      "type": "string"
+    },
+    "Name": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "NodeId": {
+      "pattern": "^[\\w./-]+\\.py(::\\w+)+$",
+      "type": "string"
+    },
+    "ObservationType": {
+      "description": "What an Observation measures. The value doubles as the unit-bearing\nfield name on the reconstructed state models (EnvironmentState,\nGreenhouseEnvironmentState), so a new greenhouse-level type is one enum\nmember plus one optional field, no mapping table.\n\nPlant-level readings come from a sensor or vision pass on one plant;\ngreenhouse-level readings (plant_id None) describe the compartment's\nclimate, its control state, or a manual sample across plants. Recorded\nsetpoints are observations of what the controller was asked to do, not\nevents: they are continuous 5-minute state, not discrete interventions.",
+      "enum": [
+        "soil_moisture_pct",
+        "visible_fruit_count",
+        "ripe_fruit_count",
+        "estimated_ripe_mass_g",
+        "visible_height_cm",
+        "plant_height_cm",
+        "leaf_count",
+        "leaf_length_cm",
+        "leaf_width_cm",
+        "truss_count",
+        "open_flower_count",
+        "green_fruit_count",
+        "coloured_fruit_count",
+        "air_temperature_c",
+        "relative_humidity_pct",
+        "humidity_deficit_g_m3",
+        "co2_ppm",
+        "par_umol_m2_s",
+        "air_speed_m_s",
+        "heating_pipe_temperature_c",
+        "energy_screen_position_pct",
+        "blackout_screen_position_pct",
+        "window_position_lee_pct",
+        "window_position_wind_pct",
+        "lamps_activation_pct",
+        "heating_temperature_setpoint_c",
+        "ventilation_temperature_setpoint_c",
+        "co2_setpoint_ppm",
+        "humidity_deficit_setpoint_g_m3",
+        "lamps_activation_setpoint_pct",
+        "energy_screen_setpoint_pct",
+        "blackout_screen_setpoint_pct",
+        "irrigation_interval_setpoint_min",
+        "minimum_pipe_temperature_setpoint_c",
+        "minimum_window_position_lee_setpoint_pct",
+        "heating_temperature_effective_c",
+        "ventilation_temperature_lee_effective_c",
+        "ventilation_temperature_wind_effective_c",
+        "co2_effective_ppm",
+        "humidity_deficit_effective_g_m3",
+        "energy_screen_effective_pct",
+        "blackout_screen_effective_pct",
+        "irrigation_interval_effective_min",
+        "minimum_pipe_temperature_effective_c",
+        "minimum_window_position_lee_effective_pct",
+        "co2_dosing_on",
+        "co2_dosing_minutes_since_reset",
+        "heating_energy_increment_mj_m2",
+        "lighting_electricity_increment_kwh_m2",
+        "co2_dosed_increment_kg_m2",
+        "heating_cost_increment_eur_m2",
+        "lighting_cost_increment_eur_m2",
+        "co2_cost_increment_eur_m2",
+        "fixed_cost_increment_eur_m2",
+        "irrigation_flow_duration_min",
+        "drain_water_volume_l_m2",
+        "drain_ec_ds_m",
+        "drain_ph",
+        "sampled_fruit_count_per_plant",
+        "sampled_fruit_fresh_weight_g_per_plant",
+        "plant_density_per_m2",
+        "leaf_area_index",
+        "above_ground_dry_weight_g_m2",
+        "fruit_dry_weight_g_m2",
+        "mature_fruit_dry_weight_g_m2",
+        "outside_air_temperature_c",
+        "outside_relative_humidity_pct",
+        "outside_humidity_deficit_g_m3",
+        "outside_absolute_humidity_g_m3",
+        "outside_global_radiation_w_m2",
+        "outside_radiation_sum_j_cm2",
+        "outside_wind_speed_m_s",
+        "outside_wind_direction_deg",
+        "outside_barometric_pressure_hpa",
+        "outside_cloud_cover_pct",
+        "outside_rain",
+        "outside_par_umol_m2_s",
+        "outside_heat_emission_w_m2",
+        "outside_co2_ppm",
+        "outside_downward_longwave_w_m2",
+        "outside_sky_temperature_c",
+        "outside_diffuse_radiation_w_m2",
+        "forecast_radiation_sum_today_j_cm2"
+      ],
+      "title": "ObservationType",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A baseline's provenance, as its file holds it: see the module.\nRefused when its departures are listed and it is not adapted, or not\nlisted and it is; when an own rule names a source other than the\nrepository, or a source from outside the repository gives no address\nor licence; and when it names a parameter, a reading or an action\ntwice.",
+  "properties": {
+    "provenance_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Provenance Version",
+      "type": "integer"
+    },
+    "name": {
+      "$ref": "#/$defs/Identifier"
+    },
+    "version": {
+      "$ref": "#/$defs/Name"
+    },
+    "factory": {
+      "$ref": "#/$defs/Factory"
+    },
+    "description": {
+      "$ref": "#/$defs/Name"
+    },
+    "source": {
+      "$ref": "#/$defs/BaselineSource"
+    },
+    "fidelity": {
+      "$ref": "#/$defs/Fidelity"
+    },
+    "departures": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Name"
+      },
+      "title": "Departures",
+      "type": "array"
+    },
+    "information": {
+      "$ref": "#/$defs/Information"
+    },
+    "parameters": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/BaselineParameter"
+      },
+      "title": "Parameters",
+      "type": "array"
+    },
+    "reads": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ObservationType"
+      },
+      "title": "Reads",
+      "type": "array"
+    },
+    "gives": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ActionGiven"
+      },
+      "title": "Gives",
+      "type": "array"
+    },
+    "reference_test": {
+      "$ref": "#/$defs/NodeId"
+    }
+  },
+  "required": [
+    "name",
+    "version",
+    "factory",
+    "description",
+    "source",
+    "fidelity",
+    "information",
+    "reference_test"
+  ],
+  "title": "BaselineProvenance",
+  "type": "object"
+}
