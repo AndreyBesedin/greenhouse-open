@@ -61,12 +61,20 @@ def floor_m2(config: ScenarioConfig) -> float:
 
 
 def heat_records(
-    simulator: Simulator, run: RunRequest, day: int, start: datetime, run_id: str
+    simulator: Simulator,
+    run: RunRequest,
+    day: int,
+    start: datetime,
+    run_id: str,
+    *,
+    through_s: float | None = None,
 ) -> list[Observation]:
     """The heat a run's heaters gave its house's air on its day `day`, which
     starts `day` days after `start`, such as a scenario's own run with a
     layout rearranged or targets changed, each named by `run_id`: a record
-    at the end of each of its hours, or none if it has no heater."""
+    at the end of each of its hours, or none if it has no heater; only of
+    the hours ended by `through_s`, if given, so that nothing of the air
+    after it is worked out."""
     config = scenario(simulator.catalogue, run.scenario_id)
     if not heats(config):
         return []
@@ -78,6 +86,8 @@ def heat_records(
     records = []
     for hour in hours:
         until_s = day * DAY_S + (hour + 1) * EVERY_S
+        if through_s is not None and until_s > through_s:
+            break
         heated_j = climate.house.heated_j(until_s - EVERY_S, until_s)
         at = start + timedelta(seconds=until_s)
         records.append(
