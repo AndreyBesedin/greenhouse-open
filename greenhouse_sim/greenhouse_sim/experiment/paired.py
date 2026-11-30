@@ -421,7 +421,11 @@ def score_record(
 
 
 def score_experiment(
-    simulator: Simulator, out: Path, *, said: Callable[[str], None] = print
+    simulator: Simulator,
+    out: Path,
+    *,
+    said: Callable[[str], None] = print,
+    benchmarks: Sequence[Benchmark] = (),
 ) -> tuple[int, ...]:
     """Scores again each record of an experiment's directory `out`, in the
     order of their numbers (`score_record`), and writes the scores of each
@@ -430,15 +434,16 @@ def score_experiment(
     scored: one that cannot be read as a record, that replays to another
     digest, or that `check_record` refuses, each said with why. The scores
     already beside a record not scored are left as they are. Each is scored
-    on the benchmark the directory's experiment names, if it names one.
-    Refused for a directory that holds no record."""
+    on the benchmark the directory's experiment names, if it names one,
+    looked up among the packaged ones and `benchmarks`, as the run looked it
+    up. Refused for a directory that holds no record."""
     numbered = sorted(
         (int(path.stem), path) for path in (out / EPISODES).glob("*.json") if path.stem.isdecimal()
     )
     if not numbered:
         raise ValueError(f"{out} holds no episode's record to score")
     benchmark = experiment_benchmark(
-        Experiment.model_validate_json((out / EXPERIMENT_FILE).read_bytes())
+        Experiment.model_validate_json((out / EXPERIMENT_FILE).read_bytes()), benchmarks
     )
     (out / SCORES).mkdir(exist_ok=True)
     not_scored = []
