@@ -95,8 +95,10 @@ neither of them changes.
 
 ### TOMGRO's plant proxy (P26.3)
 
-- **At each planting position, the model's plant:** its spot's state
-  divided by ρ, the plants per m² its parameters are for.
+- **At each planting position, the model's plant:** its spot's leaf area
+  and masses, per m², divided by ρ, the plants per m² its parameters are
+  for. Its nodes `n` are the main stem's already, a plant's, and are kept
+  as they are: dividing them would put its first fruit at the wrong node.
   - Its nodes along a stem, as tall as its nodes by the drawing's
     internode length.
   - Its leaves, their area its leaf area per plant.

@@ -75,13 +75,14 @@
 - **A plant proxy, where the model's states give one.** A model grown on
   spots may declare a plant proxy, drawn at each planting position from
   its state, marked as a proxy, and its numbers as predictions. The proxy
-  is the model's plant, its spot's state divided by the density its
-  parameters are for (TOMGRO's ρ), not the spot's totals. Where the
-  layout's density differs from the model's, the chart says both. TOMGRO's
-  states give one: its main stem's nodes, its leaf area and its fruit and
-  mature fruit, per plant. How long an internode is drawn, and how many
-  nodes a truss takes, are the drawing's settings, named as such, not the
-  model's. Vanthoor's states, carbohydrate pools with no nodes and no fruit
+  is the model's plant, not the spot's totals: the spot's states per m²
+  divided by the density its parameters are for (TOMGRO's ρ), and its
+  states already per plant as they are. Where the layout's density differs
+  from the model's, the chart says both. TOMGRO's states give one: its
+  main stem's nodes, already a plant's, and its leaf area, its fruit and
+  its mature fruit, per m² divided by ρ. How long an internode is drawn,
+  and how many nodes a truss takes, are the drawing's settings, named as
+  such, not the model's. Vanthoor's states, carbohydrate pools with no nodes and no fruit
   count, give none: it is charted alone.
 
 ## Consequences
