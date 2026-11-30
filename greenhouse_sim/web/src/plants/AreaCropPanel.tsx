@@ -159,22 +159,46 @@ export function AreaCrop({ state }: { state: AreaCropState }) {
   }
 }
 
+/** What the panel says when the moment's day cannot be read and an earlier
+ * day's course stays on show: why, and which day is shown. */
+export function behindNotice(course: AreaCropCourse, reason: string): string {
+  return (
+    `The crop's days to the moment drawn cannot be read: ${reason}. ` +
+    `Shown: the crop after ${dayCount(course.days.at(-1) ?? 0)}.`
+  );
+}
+
 /**
  * The scenario's crop grown by area as a section folded to its line, asked
  * for once it is opened and nothing while it is folded; the last course
- * shown stays on show while the next day's is on its way, within one run.
+ * shown stays on show while the next day's is on its way, within one run,
+ * and when the next day's cannot be read, which the panel then says.
  */
 export function AreaCropPanel({ run, fold }: { run: ScenarioRun; fold: FoldState }) {
   const progress = useLoadProgress(fold.open ? areaCropUrl(run) : null, loadAreaCrop, {
     group: runApartFromItsMoment(run),
   });
   const state = drawn(progress);
+  const { latest } = progress;
+  const behind =
+    state.status === "loaded" && latest.status === "unavailable" ? latest.reason : null;
   return (
     <Fold
       className="crop-area-fold"
       {...fold}
-      summary={<span data-testid="area-crop-summary">{describeAreaCrop(state)}</span>}
+      summary={
+        <span data-testid="area-crop-summary">
+          {behind === null
+            ? describeAreaCrop(state)
+            : "Crop by area: the moment's day cannot be read"}
+        </span>
+      }
     >
+      {behind !== null && state.status === "loaded" && (
+        <Notice kind="problem" className="crop-area" data-testid="area-crop-behind">
+          {behindNotice(state.course, behind)}
+        </Notice>
+      )}
       <AreaCrop state={state} />
     </Fold>
   );

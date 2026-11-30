@@ -214,4 +214,31 @@ describe("the crop by area panel, opened", () => {
     rendered.rerender(<AreaCropPanel run={{ ...RUN, time: 2.9 * DAY_S }} fold={opened} />);
     expect(asked).toHaveLength(1);
   });
+
+  it("keeps the last day's charts when the next cannot be read, and says so", async () => {
+    let refusing = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => (refusing ? new Response("{}", { status: 500 }) : Response.json(BODY))),
+    );
+    const opened = { open: true, onToggle: vi.fn() };
+    rendered = render(<AreaCropPanel run={RUN} fold={opened} />);
+    await vi.waitFor(() =>
+      expect(said(rendered?.container ?? document, "area-crop-summary")).toContain("after 2 days"),
+    );
+    expect(rendered.container.querySelector("[data-testid=area-crop-behind]")).toBeNull();
+
+    refusing = true;
+    rendered.rerender(<AreaCropPanel run={{ ...RUN, time: 3.5 * DAY_S }} fold={opened} />);
+    await vi.waitFor(() =>
+      expect(said(rendered?.container ?? document, "area-crop-summary")).toBe(
+        "Crop by area: the moment's day cannot be read",
+      ),
+    );
+    expect(said(rendered.container, "area-crop-behind")).toBe(
+      "The crop's days to the moment drawn cannot be read: the simulator API answered 500. " +
+        "Shown: the crop after 2 days.",
+    );
+    expect(rendered.container.querySelector("figure[data-testid=area-crop]")).not.toBeNull();
+  });
 });
