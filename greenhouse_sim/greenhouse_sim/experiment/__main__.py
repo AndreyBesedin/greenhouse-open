@@ -12,7 +12,9 @@ given. `check` exits 1 when its digest is not the record's, or the record
 cannot be read as one, saying why. `score` scores each record whose
 episode replays to its digest, says of each other why it is not scored,
 and exits 1 if any is not. `run` and `score` take `--benchmark FILE`, the
-file of the benchmark an experiment names when it is not packaged.
+file of the benchmark an experiment names when it is not packaged. A report
+on experiments run on a benchmark is the evaluation's: `python -m
+greenhouse_sim.evaluation report` (P25.10).
 """
 
 import argparse

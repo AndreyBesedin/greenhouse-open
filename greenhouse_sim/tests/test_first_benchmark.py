@@ -30,14 +30,9 @@ from greenhouse_protocol.plan import Asap, PlannedAction, Principal
 from pydantic import JsonValue
 
 from greenhouse_sim.benchmarks import benchmark_named, packaged_benchmark, packaged_benchmarks
+from greenhouse_sim.evaluation.experiment_directory import EPISODES, SCORES
 from greenhouse_sim.evaluation.scoring import score_episode
-from greenhouse_sim.experiment.paired import (
-    EPISODES,
-    SCORES,
-    check_record,
-    run_experiment,
-    score_experiment,
-)
+from greenhouse_sim.experiment.paired import check_record, run_experiment, score_experiment
 from greenhouse_sim.services.scenarios import run_manifest
 from greenhouse_sim.services.simulator import Simulator
 from greenhouse_sim.units import HOUR_S
