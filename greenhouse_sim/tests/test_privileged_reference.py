@@ -118,6 +118,7 @@ def test_its_episodes_are_scored_on_the_benchmark(tmp_path: Path) -> None:
             "episodes": BenchmarkEpisodes(
                 end_s=3 * HOUR_S,
                 warm_up_s=HOUR_S,
+                observations_every_s=FIRST.episodes.observations_every_s,
                 cadence=FIRST.episodes.cadence,
                 compute_budget_s=FIRST.episodes.compute_budget_s,
                 budget=FIRST.episodes.budget,
