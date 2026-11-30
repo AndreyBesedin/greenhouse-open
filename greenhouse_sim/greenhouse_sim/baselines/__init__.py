@@ -18,6 +18,12 @@ see, its parameters, what it reads and gives, and its reference test.
 - `thermostat_and_vents`: heating and venting by day and by night with
   hysteresis and a dead band between them, and drying above a humidity
   limit, after the climate controller's loops.
+- `economic_nmpc`: the published economic controller, Panagopoulos et al.
+  (2025), an oracle given the weather to come: a rule layer's lines chosen
+  every 15 minutes over 6 hours to minimise the benchmark's priced score as
+  a model of the house predicts it. Its solver is the optional extra
+  `greenhouse-sim[nmpc]` (`economic_nmpc_problem`), and its house model a
+  file its settings name.
 """
 
 from functools import cache

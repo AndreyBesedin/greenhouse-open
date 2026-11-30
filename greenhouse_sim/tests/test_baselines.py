@@ -364,10 +364,18 @@ def test_the_thermostat_and_vents_refuse_settings_that_heat_and_vent_at_once() -
         _started(ThermostatAndVents({}, None), _context(sensors=("humidity_front",)))
 
 
+# The economic controller's house model, a file its settings name.
+HOUSE_MODEL: Final = Path(__file__).resolve().parents[1] / (
+    "greenhouse_sim/baselines/economic_nmpc.house.v1.json"
+)
+
+
 def _settings(provenance_of: BaselineProvenance) -> dict[str, JsonValue]:
     """The settings its provenance's parameters give, those its factory takes."""
     if provenance_of.name == "naive_heating":
         return {p.name: p.value for p in provenance_of.parameters if p.name != "decide_every_s"}
+    if provenance_of.name == "economic_nmpc":
+        return {"house_model": str(HOUSE_MODEL)}
     return {}
 
 
@@ -382,8 +390,10 @@ def _example(name: str) -> ModuleType:
 def test_each_baselines_provenance_names_the_policy_its_factory_makes() -> None:
     """Each packaged file validates, is named for its baseline, and names
     the policy its factory makes from its parameters: its identity and its
-    cadence."""
+    cadence; each an own rule given what every matched policy is, but the
+    published economic controller, adapted and an oracle."""
     assert [p.name for p in packaged_provenances()] == [
+        "economic_nmpc",
         "naive_heating",
         "nothing_on",
         "thermostat_and_vents",
@@ -397,6 +407,9 @@ def test_each_baselines_provenance_names_the_policy_its_factory_makes() -> None:
             described.version,
         )
         assert made.decide_every_s == cadence
+        if described.name == "economic_nmpc":
+            assert (described.fidelity, described.information) == ("adapted", "oracle")
+            continue
         assert described.fidelity == "own_rule" and described.information == "matched"
         assert (REPOSITORY / described.source.section).is_file()
 
