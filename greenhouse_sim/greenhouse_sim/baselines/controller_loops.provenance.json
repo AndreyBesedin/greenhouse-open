@@ -1,0 +1,100 @@
+{
+  "provenance_version": 1,
+  "name": "controller_loops",
+  "version": "1",
+  "factory": "greenhouse_sim.baselines.controller_loops:ControllerLoops",
+  "description": "The house's own climate controller: its heating and venting loops, reading the house's true air rather than its sensors, their numbers those of the benchmark's reference scenario (greenhouse_sim/greenhouse_sim/scenarios/manifests/benchmark_greenhouse_loops.json), run there by a policy that keeps everything. A privileged reference, reported beside the matched baselines and never ranked with them.",
+  "source": {
+    "citation": "the repository",
+    "address": null,
+    "licence": "Apache-2.0",
+    "version": null,
+    "section": "greenhouse_sim/greenhouse_sim/climate/control.py"
+  },
+  "fidelity": "own_rule",
+  "departures": [],
+  "information": "privileged",
+  "parameters": [
+    {
+      "name": "day_from_s",
+      "value": 25200.0,
+      "unit": "s",
+      "source": "the benchmark's reference scenario's controller (greenhouse_sim/greenhouse_sim/scenarios/manifests/benchmark_greenhouse_loops.json)"
+    },
+    {
+      "name": "night_from_s",
+      "value": 68400.0,
+      "unit": "s",
+      "source": "the benchmark's reference scenario's controller (greenhouse_sim/greenhouse_sim/scenarios/manifests/benchmark_greenhouse_loops.json)"
+    },
+    {
+      "name": "heating_day_c",
+      "value": 19.0,
+      "unit": "°C",
+      "source": "the benchmark's reference scenario's controller (greenhouse_sim/greenhouse_sim/scenarios/manifests/benchmark_greenhouse_loops.json)"
+    },
+    {
+      "name": "heating_night_c",
+      "value": 16.0,
+      "unit": "°C",
+      "source": "the benchmark's reference scenario's controller (greenhouse_sim/greenhouse_sim/scenarios/manifests/benchmark_greenhouse_loops.json)"
+    },
+    {
+      "name": "heating_band_c",
+      "value": 1.0,
+      "unit": "K",
+      "source": "the benchmark's reference scenario's controller (greenhouse_sim/greenhouse_sim/scenarios/manifests/benchmark_greenhouse_loops.json)"
+    },
+    {
+      "name": "venting_day_c",
+      "value": 24.0,
+      "unit": "°C",
+      "source": "the benchmark's reference scenario's controller (greenhouse_sim/greenhouse_sim/scenarios/manifests/benchmark_greenhouse_loops.json)"
+    },
+    {
+      "name": "venting_night_c",
+      "value": 19.0,
+      "unit": "°C",
+      "source": "the benchmark's reference scenario's controller (greenhouse_sim/greenhouse_sim/scenarios/manifests/benchmark_greenhouse_loops.json)"
+    },
+    {
+      "name": "venting_band_c",
+      "value": 1.0,
+      "unit": "K",
+      "source": "the benchmark's reference scenario's controller (greenhouse_sim/greenhouse_sim/scenarios/manifests/benchmark_greenhouse_loops.json)"
+    },
+    {
+      "name": "first_stage_above_c",
+      "value": 0.0,
+      "unit": "K",
+      "source": "the benchmark's reference scenario's controller (greenhouse_sim/greenhouse_sim/scenarios/manifests/benchmark_greenhouse_loops.json)"
+    },
+    {
+      "name": "first_stage_level",
+      "value": 0.3,
+      "unit": "1",
+      "source": "the benchmark's reference scenario's controller (greenhouse_sim/greenhouse_sim/scenarios/manifests/benchmark_greenhouse_loops.json)"
+    },
+    {
+      "name": "second_stage_above_c",
+      "value": 2.0,
+      "unit": "K",
+      "source": "the benchmark's reference scenario's controller (greenhouse_sim/greenhouse_sim/scenarios/manifests/benchmark_greenhouse_loops.json)"
+    },
+    {
+      "name": "second_stage_level",
+      "value": 1.0,
+      "unit": "1",
+      "source": "the benchmark's reference scenario's controller (greenhouse_sim/greenhouse_sim/scenarios/manifests/benchmark_greenhouse_loops.json)"
+    },
+    {
+      "name": "decide_every_s",
+      "value": 3600.0,
+      "unit": "s",
+      "source": "the least a benchmark asks of a policy: it decides nothing"
+    }
+  ],
+  "reads": [],
+  "gives": [],
+  "reference_test": "greenhouse_sim/tests/test_privileged_reference.py::test_the_loops_run_the_house_and_the_policy_gives_nothing"
+}
