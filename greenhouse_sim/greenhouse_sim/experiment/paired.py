@@ -85,6 +85,7 @@ from greenhouse_sim.experiment import (
 from greenhouse_sim.json_schemas import JSON_SCHEMA_DIALECT
 from greenhouse_sim.scenarios.layout_files import DEFAULT_LAYOUT
 from greenhouse_sim.services.errors import NotFound, ServiceError
+from greenhouse_sim.services.playback import CONSUMER_CADENCE_S
 from greenhouse_sim.services.runs import started_duration_s, started_weather
 from greenhouse_sim.services.scenario_files import file_digest
 from greenhouse_sim.services.scenarios import run_manifest, scenario
@@ -174,6 +175,9 @@ class Experiment(BaseModel):
             budget=self.budget,
             goals=() if benchmark is None else benchmark.context_goals(),
             cadence=None if benchmark is None else benchmark.episodes.cadence,
+            observations_every_s=(
+                CONSUMER_CADENCE_S if benchmark is None else benchmark.episodes.observations_every_s
+            ),
         )
 
     @model_validator(mode="after")
@@ -492,5 +496,6 @@ def _again(simulator: Simulator, record: records.EpisodeRecord) -> EpisodeCarrie
         compute_budget_s=record.policy.compute_budget_s,
         budget=record.policy.budget,
         goals=record.policy.goals,
+        observations_every_s=record.policy.observations_every_s,
     )
     return carry_out_episode(simulator, episode, place=record.place)

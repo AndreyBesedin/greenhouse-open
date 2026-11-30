@@ -7,6 +7,7 @@ over its window after the warm-up and its goal's hours."""
 
 import json
 from datetime import datetime
+from itertools import pairwise
 from pathlib import Path
 from typing import Any, ClassVar, Final
 
@@ -26,6 +27,7 @@ from greenhouse_protocol.context import CapabilityContext, Goal
 from greenhouse_protocol.contracts.policy import Decision, Delivery, Keep, PolicyIdentity, Revise
 from greenhouse_protocol.experiment import Condition, EpisodeRecord, ModelRan
 from greenhouse_protocol.measuring import priced_value
+from greenhouse_protocol.observation import Observation
 from greenhouse_protocol.plan import Asap, PlannedAction, Principal
 from pydantic import JsonValue
 
@@ -94,13 +96,29 @@ class Keeps:
     identity: Final = PolicyIdentity(name="keeps", version="1")
     decide_every_s: ClassVar[float] = 1800.0
     given: ClassVar[list[tuple[Goal, ...]]] = []
+    # How often its context says the front thermometer is delivered, and
+    # the readings of it it was given.
+    every: ClassVar[list[set[float | None]]] = []
+    readings: ClassVar[list[Observation]] = []
 
     def __init__(self, settings: dict[str, JsonValue], seed: int | None) -> None: ...
 
     def start(self, context: CapabilityContext, budget: InformationBudget) -> None:
         Keeps.given.append(context.goals)
+        Keeps.every.append(
+            {
+                q.every_s
+                for source in context.sources
+                if source.source_id == "temperature_front"
+                for q in source.quantities
+            }
+        )
+        Keeps.readings.clear()
 
     def decide(self, at: datetime, delivered: Delivery) -> Decision:
+        Keeps.readings.extend(
+            r for r in delivered.observations if r.sensor_id == "temperature_front"
+        )
         return Keep()
 
     def stop(self) -> None: ...
@@ -328,6 +346,7 @@ def _short() -> Benchmark:
             "episodes": BenchmarkEpisodes(
                 end_s=9 * HOUR_S,
                 warm_up_s=HOUR_S,
+                observations_every_s=60.0,
                 cadence=CadenceBounds(least_s=600.0, most_s=HOUR_S),
                 compute_budget_s=10.0,
                 budget=FIRST.episodes.budget,
@@ -366,6 +385,13 @@ def test_on_a_benchmark_each_context_has_its_goals_and_each_score_names_it(
         # night, and its record names them.
         assert Keeps.given == [SHORT.context_goals()]
         assert all(record.policy.goals == SHORT.context_goals() for record in records)
+        # Every minute's readings: its context says so, its record names it,
+        # and the front thermometer gave one a minute.
+        assert Keeps.every[-1] == {60.0}
+        assert all(record.policy.observations_every_s == 60.0 for record in records)
+        taken = sorted(r.timestamp for r in Keeps.readings)
+        assert len(taken) >= 9 * 60 - 2
+        assert {(b - a).total_seconds() for a, b in pairwise(taken)} == {60.0}
         scores = [
             EpisodeScores.model_validate_json((out / SCORES / f"{n}.json").read_text())
             for n in range(2)
