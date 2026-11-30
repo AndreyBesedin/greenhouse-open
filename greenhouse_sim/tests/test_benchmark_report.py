@@ -118,6 +118,7 @@ BENCHMARK: Final = Benchmark.model_validate(
         "episodes": {
             "end_s": END_S,
             "warm_up_s": DAY_S,
+            "observations_every_s": 60.0,
             "cadence": {"least_s": 60.0, "most_s": 3600.0},
             "compute_budget_s": 10.0,
             "budget": OBSERVATIONS_ONLY.model_dump(mode="json"),
