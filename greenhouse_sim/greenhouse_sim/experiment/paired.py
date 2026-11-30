@@ -21,6 +21,20 @@ into a directory of its own, its names those of
   and the run it carried out (`evaluation.scoring`): beside its record,
   never in its digest.
 
+Its episodes run one after another on the simulator the runner is given, or
+up to `jobs` at once, each in a process of its own, spawned, on a simulator
+made there afresh with the given one's authorisation, crew and limits. A
+simulator that holds what one made afresh would not know, a run store or a
+scenario registered with it, is refused more than one job, before anything
+is written. The episodes start in the file's order and end in any, each
+written as it ends. An episode runs on a run of its own, and its record and
+scores depend only on what it names: they are the same, byte for byte, on
+one job or many, but for its decisions' times on the runner's timer
+(`took_s`) and the measures made of them. An episode that fails stops the
+experiment: no other starts, those running end and are written, and its
+error is raised; on more than one job as `EpisodeFailed`, which names the
+episode and whose cause is its worker's traceback.
+
 An experiment may name the benchmark it runs (P25.4, decision 0081), by
 name, version and digest, a packaged one (`greenhouse_sim.benchmarks`) or
 one given, and the reference of the benchmark's it runs as, if any. The
@@ -46,12 +60,16 @@ simulator's (decision 0052), given to `run`, `check` and `score` alike.
 """
 
 import hashlib
+import multiprocessing
 from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wait
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Self, TextIO
 
 from greenhouse_protocol import experiment as records
 from greenhouse_protocol.actions import Identifier
+from greenhouse_protocol.authorisation import AuthorisationConfig
 from greenhouse_protocol.benchmark import (
     Benchmark,
     BenchmarkNamed,
@@ -93,6 +111,8 @@ from greenhouse_sim.experiment import (
 from greenhouse_sim.json_schemas import JSON_SCHEMA_DIALECT
 from greenhouse_sim.scenarios.layout_files import DEFAULT_LAYOUT
 from greenhouse_sim.services.errors import NotFound, ServiceError
+from greenhouse_sim.services.gateway import Crew
+from greenhouse_sim.services.limits import Limits
 from greenhouse_sim.services.runs import started_duration_s, started_weather
 from greenhouse_sim.services.scenario_files import file_digest
 from greenhouse_sim.services.scenarios import run_manifest, scenario
@@ -204,13 +224,19 @@ def run_experiment(
     *,
     said: Callable[[str], None] = print,
     benchmarks: Sequence[Benchmark] = (),
+    jobs: int = 1,
 ) -> list[records.EpisodeRecord]:
     """Runs the experiment `given`, a file's bytes, into `out`, a directory
     that does not exist or is empty: see the module. The benchmark it names
     is looked up among the packaged ones and `benchmarks`, and the
     experiment refused if it departs from it. Every condition is checked
-    against the scenario before any episode runs. `said` is told of each
-    episode as it ends, its scores written."""
+    against the scenario before any episode runs. Up to `jobs` episodes run
+    at once, refused for fewer than one, and for more than one on a
+    simulator that holds what a worker's would not know. `said` is told of
+    each episode as it ends, its scores written, and on more than one job
+    of each that fails; the records are given in the file's order."""
+    if jobs < 1:
+        raise ValueError(f"an experiment runs its episodes on one job or more, not {jobs}")
     experiment = Experiment.model_validate_json(given)
     benchmark = experiment_benchmark(experiment, benchmarks)
     if benchmark is not None:
@@ -221,36 +247,194 @@ def run_experiment(
                 f" {benchmark.version}: {'; '.join(departures)}"
             )
     _check_conditions(simulator, experiment)
+    again = _SimulatorAgain.of(simulator) if jobs > 1 else None
     if out.exists() and any(out.iterdir()):
         raise ValueError(f"{out} holds files already: an experiment is written where none are")
     (out / EPISODES).mkdir(parents=True)
     (out / SCORES).mkdir()
+    if experiment.keep_deliveries:
+        (out / DELIVERIES).mkdir()
     (out / EXPERIMENT_FILE).write_bytes(given)
     digest = hashlib.sha256(given).hexdigest()
     (out / DIGEST_FILE).write_text(f"{digest}  {EXPERIMENT_FILE}\n")
+    episodes = [
+        _Numbered(number, place, episode, keep=number in experiment.keep_deliveries)
+        for number, (place, episode) in enumerate(experiment.episodes(benchmark))
+    ]
+    if again is not None:
+        return _run_in_workers(again, out.absolute(), episodes, benchmark, jobs=jobs, said=said)
     written = []
-    for number, (place, episode) in enumerate(experiment.episodes(benchmark)):
-        if number in experiment.keep_deliveries:
-            (out / DELIVERIES).mkdir(exist_ok=True)
-            with (out / DELIVERIES / f"{number}.jsonl").open("w") as kept:
-                carried = carry_out_episode(
-                    simulator, episode, place=place, kept=lambda d: _keep(kept, d)
-                )
-        else:
-            carried = carry_out_episode(simulator, episode, place=place)
-        record = carried.record
-        (out / EPISODES / f"{number}.json").write_text(record.model_dump_json(indent=2))
-        # Its policy stopped: the evaluator reads the run it carried out.
-        _write_scores(
-            out, number, score_episode(simulator, record, carried.run, benchmark=benchmark)
-        )
-        assert record.policy.made is not None
-        said(
-            f"episode {number}: condition {place.condition}, policy {place.policy}, "
-            f"seed {record.policy.made.entry.seed}: digest {record.digest[:16]}"
-        )
+    for numbered in episodes:
+        record = _carried_out_into(simulator, out, numbered, benchmark)
+        said(numbered.ended(record))
         written.append(record)
     return written
+
+
+class EpisodeFailed(Exception):
+    """An experiment's episode that failed in a worker's process: its
+    number, and the episode and its error said. Raised by the runner, its
+    cause is the worker's traceback, or why the worker's process ended."""
+
+    def __init__(self, number: int, said: str) -> None:
+        # Both its arguments, so that it is made again as it crosses from
+        # the worker's process.
+        super().__init__(number, said)
+        self.number = number
+
+    def __str__(self) -> str:
+        return str(self.args[1])
+
+
+@dataclass(frozen=True)
+class _Numbered:
+    """An experiment's episode: its number and place in the file's order,
+    and whether its deliveries are kept."""
+
+    number: int
+    place: records.EpisodePlace
+    episode: Episode
+    keep: bool
+
+    @property
+    def named(self) -> str:
+        policy = self.episode.policy
+        seed = policy.seed if isinstance(policy, PolicyEntry) else None
+        return (
+            f"episode {self.number}: condition {self.place.condition}, "
+            f"policy {self.place.policy}, seed {seed}"
+        )
+
+    def ended(self, record: records.EpisodeRecord) -> str:
+        return f"{self.named}: digest {record.digest[:16]}"
+
+    def failed(self, error: Exception) -> EpisodeFailed:
+        """Its failure, from the error it ended with."""
+        if isinstance(error, EpisodeFailed):
+            return error
+        failure = EpisodeFailed(
+            self.number, f"{self.named}: failed: {type(error).__name__}: {refusal(error)}"
+        )
+        failure.__cause__ = error
+        return failure
+
+
+def _carried_out_into(
+    simulator: Simulator, out: Path, numbered: _Numbered, benchmark: Benchmark | None
+) -> records.EpisodeRecord:
+    """Carries an experiment's episode out on `simulator`, and writes into
+    `out` its deliveries as it runs, if they are kept, then its record, then
+    its scores."""
+    number, place, episode = numbered.number, numbered.place, numbered.episode
+    if numbered.keep:
+        with (out / DELIVERIES / f"{number}.jsonl").open("w") as kept:
+            carried = carry_out_episode(
+                simulator, episode, place=place, kept=lambda d: _keep(kept, d)
+            )
+    else:
+        carried = carry_out_episode(simulator, episode, place=place)
+    record = carried.record
+    (out / EPISODES / f"{number}.json").write_text(record.model_dump_json(indent=2))
+    # Its policy stopped: the evaluator reads the run it carried out.
+    _write_scores(out, number, score_episode(simulator, record, carried.run, benchmark=benchmark))
+    return record
+
+
+@dataclass(frozen=True)
+class _SimulatorAgain:
+    """What a worker makes its simulator with: the authorisation, crew and
+    limits of the one the runner was given."""
+
+    authorisation: AuthorisationConfig
+    crew: Crew
+    limits: Limits
+
+    @classmethod
+    def of(cls, simulator: Simulator) -> Self:
+        """`simulator`'s, refused, saying why, if it holds what a simulator
+        made afresh would not know."""
+        held = []
+        if simulator.runs is not None:
+            held.append("a run store")
+        if not simulator.catalogue.packaged_alone():
+            held.append("scenarios registered with it, or configured otherwise")
+        if held:
+            raise ValueError(
+                "an experiment on more than one job runs each episode in a process of its own,"
+                " on a simulator made there afresh with this one's authorisation, crew and"
+                f" limits: this one holds {' and '.join(held)}, which that one would not"
+                " know; run it on one job"
+            )
+        return cls(simulator.authorisation, simulator.crew, simulator.limits)
+
+    def simulator(self) -> Simulator:
+        return Simulator(authorisation=self.authorisation, crew=self.crew, limits=self.limits)
+
+
+def _carried_out_in_worker(
+    again: _SimulatorAgain, out: Path, numbered: _Numbered, benchmark: Benchmark | None
+) -> records.EpisodeRecord:
+    """An episode carried out and written in a worker's process, on a
+    simulator of its own; what fails is raised as `EpisodeFailed`, which
+    the runner's process can always read back, whatever the error."""
+    try:
+        with again.simulator() as simulator:
+            return _carried_out_into(simulator, out, numbered, benchmark)
+    except Exception as error:
+        raise numbered.failed(error) from error
+
+
+def _run_in_workers(
+    again: _SimulatorAgain,
+    out: Path,
+    episodes: Sequence[_Numbered],
+    benchmark: Benchmark | None,
+    *,
+    jobs: int,
+    said: Callable[[str], None],
+) -> list[records.EpisodeRecord]:
+    """Runs `episodes` up to `jobs` at once, each in a worker's process of
+    its own, spawned, since a simulator runs threads, which a fork would
+    not carry over; started in the file's order, and said as they end. The
+    first to fail stops them: no other starts, those running end and are
+    written, and its failure is raised."""
+    waiting = iter(episodes)
+    running: dict[Future[records.EpisodeRecord], _Numbered] = {}
+    written: dict[int, records.EpisodeRecord] = {}
+    failure: EpisodeFailed | None = None
+    with ProcessPoolExecutor(
+        max_workers=min(jobs, len(episodes)),
+        mp_context=multiprocessing.get_context("spawn"),
+        # A process for each episode, which lets its memory go as it ends.
+        max_tasks_per_child=1,
+    ) as workers:
+
+        def start_next() -> None:
+            numbered = next(waiting, None)
+            if numbered is not None:
+                started = workers.submit(_carried_out_in_worker, again, out, numbered, benchmark)
+                running[started] = numbered
+
+        for _ in range(jobs):
+            start_next()
+        while running:
+            ended, _ = wait(running, return_when=FIRST_COMPLETED)
+            for future in sorted(ended, key=lambda done: running[done].number):
+                numbered = running.pop(future)
+                try:
+                    record = future.result()
+                except Exception as error:
+                    failed = numbered.failed(error)
+                    failure = failure or failed
+                    said(f"{failed}; the experiment stops as the episodes running end")
+                    continue
+                written[numbered.number] = record
+                said(numbered.ended(record))
+                if failure is None:
+                    start_next()
+    if failure is not None:
+        raise failure
+    return [written[numbered.number] for numbered in episodes]
 
 
 def experiment_benchmark(
