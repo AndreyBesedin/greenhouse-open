@@ -379,15 +379,21 @@ def _example(name: str) -> ModuleType:
     return module
 
 
+# Each packaged baseline's fidelity: the conventional controller adapts
+# GreenLight's controls, the rest are the repository's own rules.
+FIDELITY: Final = {
+    "katzin_2021_controls": "adapted",
+    "naive_heating": "own_rule",
+    "nothing_on": "own_rule",
+    "thermostat_and_vents": "own_rule",
+}
+
+
 def test_each_baselines_provenance_names_the_policy_its_factory_makes() -> None:
     """Each packaged file validates, is named for its baseline, and names
     the policy its factory makes from its parameters: its identity and its
-    cadence."""
-    assert [p.name for p in packaged_provenances()] == [
-        "naive_heating",
-        "nothing_on",
-        "thermostat_and_vents",
-    ]
+    cadence. Each is matched; an own rule's source is its module."""
+    assert [p.name for p in packaged_provenances()] == list(FIDELITY)
     for described in packaged_provenances():
         made = PolicyEntry(factory=described.factory, settings=_settings(described)).make()
         cadence = {p.name: p.value for p in described.parameters}["decide_every_s"]
@@ -397,8 +403,10 @@ def test_each_baselines_provenance_names_the_policy_its_factory_makes() -> None:
             described.version,
         )
         assert made.decide_every_s == cadence
-        assert described.fidelity == "own_rule" and described.information == "matched"
-        assert (REPOSITORY / described.source.section).is_file()
+        assert described.fidelity == FIDELITY[described.name]
+        assert described.information == "matched"
+        if described.fidelity == "own_rule":
+            assert (REPOSITORY / described.source.section).is_file()
 
 
 def test_each_baselines_reference_test_exists() -> None:
