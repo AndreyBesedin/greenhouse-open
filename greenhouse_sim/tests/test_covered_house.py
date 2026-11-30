@@ -18,7 +18,7 @@ from pydantic import ValidationError
 from scipy.integrate import solve_ivp
 
 from greenhouse_sim.climate.commands import Schedule
-from greenhouse_sim.climate.covered import CoveredHouse, envelope_volume_m3, house_nodes
+from greenhouse_sim.climate.covered import CoveredHouse, envelope_volume_m3, house_nodes, plain
 from greenhouse_sim.climate.exponential import matrix_exponential
 from greenhouse_sim.climate.glazing import (
     FILM_PER_WIND_W_M2K,
@@ -26,7 +26,11 @@ from greenhouse_sim.climate.glazing import (
     inside_film_w_m2k,
 )
 from greenhouse_sim.climate.house import WholeHouse
-from greenhouse_sim.climate.psychrometrics import ATMOSPHERE_PA, WATER_PER_AIR_G_KG
+from greenhouse_sim.climate.psychrometrics import (
+    ATMOSPHERE_PA,
+    WATER_PER_AIR_G_KG,
+    saturation_pressure_pa,
+)
 from greenhouse_sim.climate.run import ClimateRun
 from greenhouse_sim.climate.sky import clear_sky_emissivity, sky_temperature_c
 from greenhouse_sim.climate.transport import AIR_HEAT_CAPACITY_J_KG_K
@@ -39,11 +43,13 @@ from greenhouse_sim.climate.vanthoor import (
     Held,
     HouseNodes,
     Layers,
+    condensing_kg_m2_s,
 )
 from greenhouse_sim.core.clock import DAY_S
 from greenhouse_sim.scenarios import SCENARIO_REGISTRY
 from greenhouse_sim.scenarios.catalogue import PACKAGED
-from greenhouse_sim.scenarios.config import ScenarioConfig
+from greenhouse_sim.scenarios.config import GLAZING_U, ScenarioConfig
+from greenhouse_sim.scenarios.scenario_files import export_scenario_file, import_scenario_file
 from greenhouse_sim.services import cfd, checkpoints, climate_readings
 from greenhouse_sim.services.climate_runs import climate_day, climate_run
 from greenhouse_sim.services.errors import InvalidRequest
@@ -224,6 +230,37 @@ def test_shut_off_from_the_outside_it_keeps_the_heat_it_is_given_and_its_water()
     assert lost_kg == pytest.approx(condensed, rel=1e-9)
 
 
+@pytest.mark.parametrize("below_pa", [0.0, 1.0, 10.0, 12.8, 50.0])
+def test_below_its_saturation_nothing_condenses_on_the_cover(below_pa: float) -> None:
+    """Vanthoor's sigmoid would give water back just below saturation, most
+    of it some 13 Pa below: the cover keeps none to give."""
+    vapour = float(saturation_pressure_pa(6.0)) - below_pa
+    assert condensing_kg_m2_s(2.0, vapour, 6.0) == 0.0
+    assert condensing_kg_m2_s(2.0, vapour + below_pa + 10.0, 6.0) > 0.0
+
+
+def test_what_its_air_has_condensed_is_never_less_than_none() -> None:
+    """The climate box's air, dry enough that its cover first stands just
+    below saturation, never counts less than no water condensed: a
+    checkpoint of it would be refused (`checkpoints._air_problems`)."""
+    air = SCENARIO_REGISTRY["climate_box"].climate.model_dump(
+        exclude={"kind", "mixing_m2_s", "glazing_u_w_m2k"}, exclude_unset=True
+    )
+    config = cut(
+        "climate_box",
+        days=1,
+        greenhouse_id="covered_box",
+        climate={"kind": "vanthoor", **air, "start_humidity_pct": 40.0},
+    )
+    with simulator_of(config) as simulator:
+        day = climate_day(simulator, ("covered_box", "default", "default", (), (), (), ()))
+        airs = [day.house.air_at(minute * 60.0) for minute in range(0, 4 * 60, 5)]
+
+    assert min(air.condensed_kg for air in airs) >= 0.0
+    assert airs[-1].condensed_kg > 0.0
+    assert all(checkpoints._air_problems(plain(air)) == [] for air in airs)
+
+
 def _box_run(weather: object = COLD_SPRING_DAY) -> ClimateRun:
     config = BOX.model_copy(update={"weather": weather})
     return ClimateRun(
@@ -340,6 +377,22 @@ def test_a_scenario_giving_its_glazings_u_beside_it_is_refused() -> None:
         )
 
 
+@pytest.mark.parametrize("described", [False, True])
+def test_its_scenario_written_out_and_read_back_is_the_same_scenario(described: bool) -> None:
+    """Its scenario's file gives no glazing U, which it would refuse, with
+    its cover described or not."""
+    config = _covered("climate_box", "covered_box", 1)
+    if described:
+        config = ScenarioConfig.model_validate(
+            config.model_dump(exclude_unset=True)
+            | {"components": {"cover": {"roof": "single_glass"}}}
+        )
+    text = export_scenario_file(config)
+
+    assert GLAZING_U not in json.loads(text)["models"]["house_air"]["parameters"]
+    assert import_scenario_file(text).config == config
+
+
 @pytest.mark.slow
 def test_its_air_through_a_checkpoint_is_its_air_from_the_start() -> None:
     """Its cover's layers kept beside its air, read back from the JSON a
@@ -375,6 +428,25 @@ def test_a_checkpoint_of_its_air_without_its_cover_is_refused() -> None:
         pytest.raises(InvalidRequest, match="beside a cover of 1 glasses"),
     ):
         checkpoints.upload_checkpoint(restored, document)
+
+
+def test_a_checkpoint_of_its_cover_beyond_what_a_run_reaches_is_refused() -> None:
+    """Its cover's layers, on its day or an hour before, not finite or far
+    beyond any air's, as an upload could give them."""
+    config = _covered("climate_box", "covered_box", 2)
+    run = RunRequest("covered_box")
+    with simulator_of(config) as worker:
+        document = json.loads(checkpoints.make_checkpoint(worker, run, DAY_S).model_dump_json())
+
+    for kept in ("cover_c", "cover_before_c"):
+        for layer_c in ("Infinity", "NaN", 1e6):
+            changed = json.loads(json.dumps(document))
+            changed["models"]["house_air"]["state"][kept][0][0] = layer_c
+            with (
+                simulator_of(config) as restored,
+                pytest.raises(InvalidRequest, match="its house's cover"),
+            ):
+                checkpoints.upload_checkpoint(restored, changed)
 
 
 def test_it_runs_a_day_in_well_under_a_second() -> None:

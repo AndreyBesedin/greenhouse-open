@@ -28,10 +28,12 @@ GreenLight's own, evaluated at the same states.
   the sun the cover absorbs (`rGlobSunCovE`), and the roof's coefficients and
   heat capacity.
 - **What they are held to:** `greenhouse_sim/tests/test_covered_house.py`,
-  each per m² of floor as GreenLight gives it, exactly, but for two departures
+  each per m² of floor as GreenLight gives it, exactly, but for the departures
   the model states: the conduction through the cover and its heat capacity are
-  per m² of the cover itself, and the saturation pressure is Buck's, so that
-  condensation agrees to 2 %.
+  per m² of the cover itself; the saturation pressure is Buck's, so that
+  condensation agrees to 2 %; and nothing evaporates from a cover below its
+  saturation, where GreenLight's sigmoid gives back, at the two dry cases,
+  less than 1e-24 kg m⁻² s⁻¹.
 
 ## Running it again
 

@@ -54,7 +54,13 @@ from pydantic import (
     model_validator,
 )
 
-from greenhouse_sim.climate.covered import HouseNodesState, kept_nodes, plain, restored
+from greenhouse_sim.climate.covered import (
+    CoveredAir,
+    HouseNodesState,
+    kept_nodes,
+    plain,
+    restored,
+)
 from greenhouse_sim.climate.day import window_start
 from greenhouse_sim.climate.house import HouseAir
 from greenhouse_sim.climate.psychrometrics import saturation_ratio_g_kg
@@ -542,13 +548,24 @@ def _check_crop(uploaded: Checkpoint, its_run: ScenarioConfig) -> None:
 
 def _implausible(checkpoint: Checkpoint, its_run: ScenarioConfig) -> list[str]:
     """What, in a checkpoint that fits its run's shape, no run could have
-    reached: air out of bounds, what a plant lived not finite, or a crop
-    its model does not reach in its run (`CropRegistration.implausible`)."""
+    reached: air or its cover out of bounds, what a plant lived not finite,
+    or a crop its model does not reach in its run
+    (`CropRegistration.implausible`)."""
     problems = [
         f"its house's air {when}: {problem}"
         for when, air in (("on its day", checkpoint.house), ("before it", checkpoint.house_before))
         if air is not None
         for problem in _air_problems(air)
+    ]
+    problems += [
+        f"its house's cover {when}: {layer_c:g} °C"
+        for when, air in zip(("on its day", "before it"), checkpoint.airs(), strict=True)
+        if isinstance(air, CoveredAir)
+        for glass in air.cover_c
+        for layer_c in glass
+        # The air's bounds hold its cover too, which stands within some
+        # degrees of the air and the outside; and no NaN is within them.
+        if not COLDEST_AIR_C <= layer_c <= WARMEST_AIR_C
     ]
     days: Sequence[Mapping[str, BaseModel]] = checkpoint.crop.lived
     for day, lived in enumerate(days):

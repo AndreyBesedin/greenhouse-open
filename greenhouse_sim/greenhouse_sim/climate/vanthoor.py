@@ -30,7 +30,9 @@ it (Katzin 2021). Its equations are written from them, not ported.
 - **Where it departs from GreenLight:** its air is one node, with no top
   compartment above an absent screen; conduction and heat capacity are per
   m² of the cover's own area, not of the floor; the saturation pressure is
-  Buck's, as the rest of the simulator's (`climate.psychrometrics`); and
+  Buck's, as the rest of the simulator's (`climate.psychrometrics`); no
+  water evaporates from the cover below its saturation, where eq 8.44's
+  sigmoid gives a little back from water the cover does not keep; and
   its air's heat capacity and density are the whole house's.
 - **A stretch is solved exactly** once its equations are linearised about
   its start, by the matrix exponential (`climate.exponential`); a piece of
@@ -175,14 +177,16 @@ def vapour_pressure_pa(ratio_g_kg: float) -> float:
 def condensing_kg_m2_s(coefficient_w_m2k: float, vapour_pa: float, surface_c: float) -> float:
     """What condenses on a surface at `surface_c` from air of vapour
     pressure `vapour_pa`, through a film of `coefficient_w_m2k`, per m²
-    (Vanthoor's eq 8.44): next to nothing below the surface's saturation."""
+    (Vanthoor's eq 8.44), and nothing below the surface's saturation.
+
+    Below it, Vanthoor's sigmoid gives a little back, at most about 2.8 Pa's
+    worth some 13 Pa below: water evaporating from the surface. The surface
+    keeps no water to give back, so none is given, as the whole house
+    condenses only what its air holds beyond saturation."""
     above_pa = vapour_pa - float(saturation_pressure_pa(surface_c))
-    # The sigmoid, written so that neither side overflows.
-    if above_pa >= 0:
-        switched = 1.0 / (1.0 + math.exp(-CONDENSING_SLOPE_PER_PA * above_pa))
-    else:
-        rising = math.exp(CONDENSING_SLOPE_PER_PA * above_pa)
-        switched = rising / (1.0 + rising)
+    if above_pa <= 0:
+        return 0.0
+    switched = 1.0 / (1.0 + math.exp(-CONDENSING_SLOPE_PER_PA * above_pa))
     return switched * CONDENSING_KG_PER_J_PA * coefficient_w_m2k * above_pa
 
 

@@ -248,6 +248,9 @@ description.
     of the floor as GreenLight writes them. The sky's longwave and the sun on the
     cover are over the floor, as GreenLight's are, shared among the glasses by their
     area.
+  - **Condensation on the cover** is eq 8.44's above its saturation and none below
+    it, where GreenLight's sigmoid gives a little back: the cover keeps no water to
+    evaporate, and a run's water condensed never falls below none.
   - **The air exchanged through the doors, vents and gaps is held through a stretch**
     at its start, as the whole house holds it, not by its tangent: so the limit
     gives the whole house's air, which a test holds to 1e-5 K and 1e-6 g/kg through

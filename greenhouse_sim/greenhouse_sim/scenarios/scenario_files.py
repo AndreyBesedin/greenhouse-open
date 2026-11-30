@@ -30,6 +30,7 @@ from typing import Any, Final
 
 from pydantic import JsonValue, ValidationError
 
+from greenhouse_sim.climate.settings import VanthoorAir
 from greenhouse_sim.digests import short_digest
 from greenhouse_sim.domain.parts import Part
 from greenhouse_sim.scenarios.catalogue import SCENARIO_ID
@@ -250,9 +251,12 @@ def _models(config: ScenarioConfig) -> dict[str, JsonValue]:
             if chosen_model.field is None
             else chosen_model.written(getattr(config, chosen_model.field))
         )
-        if part is Part.HOUSE_AIR and config.cover is not None:
+        if part is Part.HOUSE_AIR and (
+            config.cover is not None or isinstance(config.climate, VanthoorAir)
+        ):
             # Its described cover gives the glass's U, which its house air
-            # cannot give beside it.
+            # cannot give beside it; and the vanthoor model takes its glass
+            # from the cover's sheets, described or not, never from a U.
             parameters.pop(GLAZING_U, None)
         sections[str(Part(part))] = {"model": name, "parameters": parameters}
     return sections
