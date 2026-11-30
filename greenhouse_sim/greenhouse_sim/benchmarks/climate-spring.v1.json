@@ -138,6 +138,7 @@
   "episodes": {
     "end_s": 604800.0,
     "warm_up_s": 86400.0,
+    "observations_every_s": 60.0,
     "cadence": {
       "least_s": 60.0,
       "most_s": 3600.0

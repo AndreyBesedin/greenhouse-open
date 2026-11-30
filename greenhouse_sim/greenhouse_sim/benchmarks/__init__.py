@@ -46,7 +46,8 @@ def benchmark_named(named: BenchmarkNamed, given: Iterable[Benchmark] = ()) -> B
     """The benchmark an experiment names, among the packaged ones and those
     `given`, such as one read from a file: refused if none has its name and
     version, or if its digest is another, so that an experiment runs the
-    benchmark it was written for or none."""
+    benchmark it was written for or none; and refused, as a packaged one
+    is, if its file is not a benchmark's (`Benchmark.refusals`)."""
     for benchmark in (*given, *packaged_benchmarks()):
         if (benchmark.name, benchmark.version) != (named.name, named.version):
             continue
@@ -54,6 +55,12 @@ def benchmark_named(named: BenchmarkNamed, given: Iterable[Benchmark] = ()) -> B
             raise ValueError(
                 f"benchmark {named.name!r} version {named.version} has digest"
                 f" {benchmark.digest}, not {named.digest}: it is not the one named"
+            )
+        refusals = benchmark.refusals()
+        if refusals:
+            raise ValueError(
+                f"benchmark {named.name!r} version {named.version} is not a benchmark's file:"
+                f" {'; '.join(refusals)}"
             )
         return benchmark
     raise ValueError(f"there is no benchmark {named.name!r} at version {named.version}")

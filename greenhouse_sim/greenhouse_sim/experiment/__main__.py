@@ -11,14 +11,17 @@ acts needs a grant, and a check or a score needs the one its run was
 given. `check` exits 1 when its digest is not the record's, or the record
 cannot be read as one, saying why. `score` scores each record whose
 episode replays to its digest, says of each other why it is not scored,
-and exits 1 if any is not.
+and exits 1 if any is not. `run` and `score` take `--benchmark FILE`, the
+file of the benchmark an experiment names when it is not packaged.
 """
 
 import argparse
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Final
 
+from greenhouse_protocol.benchmark import Benchmark, read_benchmark
 from greenhouse_protocol.experiment import EpisodeRecord
 
 from greenhouse_sim.experiment.paired import (
@@ -30,6 +33,16 @@ from greenhouse_sim.experiment.paired import (
 from greenhouse_sim.services.errors import ServiceError
 from greenhouse_sim.services.gateway import LOCAL_AUTHORISATION, authorisation_file
 from greenhouse_sim.services.simulator import Simulator
+
+# A benchmark the experiment names that is not packaged: its file.
+BENCHMARK_HELP: Final = "the file of the benchmark the experiment names, if it is not packaged"
+
+
+def _given(args: argparse.Namespace) -> tuple[Benchmark, ...]:
+    """The benchmark's file given, read; none if none is."""
+    if args.benchmark is None:
+        return ()
+    return (read_benchmark(args.benchmark.read_text(encoding="utf-8")),)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -46,12 +59,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     run = commands.add_parser("run", help="run every episode of an experiment's file")
     run.add_argument("experiment", type=Path)
     run.add_argument("--out", type=Path, required=True, help="a directory, new or empty")
+    run.add_argument("--benchmark", type=Path, help=BENCHMARK_HELP)
     check = commands.add_parser("check", help="run a record's episode again and compare")
     check.add_argument("record", type=Path)
     score = commands.add_parser(
         "score", help="run each record's episode again and score those that replay"
     )
     score.add_argument("results", type=Path, help="an experiment's directory, as run writes it")
+    score.add_argument("--benchmark", type=Path, help=BENCHMARK_HELP)
     args = parser.parse_args(argv)
     try:
         authorisation = (
@@ -61,10 +76,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         with Simulator(authorisation=authorisation) as simulator:
             if args.command == "run":
-                run_experiment(simulator, args.experiment.read_bytes(), args.out)
+                run_experiment(
+                    simulator, args.experiment.read_bytes(), args.out, benchmarks=_given(args)
+                )
                 return 0
             if args.command == "score":
-                return 1 if score_experiment(simulator, args.results) else 0
+                not_scored = score_experiment(simulator, args.results, benchmarks=_given(args))
+                return 1 if not_scored else 0
             record = EpisodeRecord.model_validate_json(args.record.read_bytes())
             checked = check_record(simulator, record)
     except (OSError, ValueError, ServiceError) as error:
