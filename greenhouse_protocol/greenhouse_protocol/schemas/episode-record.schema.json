@@ -604,6 +604,12 @@
           },
           "title": "Goals",
           "type": "array"
+        },
+        "observations_every_s": {
+          "default": 300.0,
+          "exclusiveMinimum": 0,
+          "title": "Observations Every S",
+          "type": "number"
         }
       },
       "required": [

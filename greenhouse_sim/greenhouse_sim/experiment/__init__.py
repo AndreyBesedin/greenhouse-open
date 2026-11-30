@@ -90,7 +90,7 @@ from pydantic import BaseModel, ConfigDict, JsonValue
 from greenhouse_sim.domain.parts import Part
 from greenhouse_sim.experiment.oracles import forecasters_for
 from greenhouse_sim.services.forecasts import Forecaster
-from greenhouse_sim.services.playback import Playback
+from greenhouse_sim.services.playback import CONSUMER_CADENCE_S, Playback
 from greenhouse_sim.services.policy_port import RunPolicyPort
 from greenhouse_sim.services.runs import RunRequest, started_duration_s, started_weather
 from greenhouse_sim.services.scenario_files import file_digest
@@ -167,6 +167,9 @@ class Episode:
     # bounds of the policy's cadence: none and any, on no benchmark.
     goals: tuple[Goal, ...] = ()
     cadence: CadenceBounds | None = None
+    # How often its policy is given its sensors' readings: by default, as a
+    # run's consumers are, every five minutes.
+    observations_every_s: float = CONSUMER_CADENCE_S
 
 
 class Given(BaseModel):
@@ -335,6 +338,7 @@ def carry_out_episode(
             budget=summary.budget,
             compute_budget_s=episode.compute_budget_s,
             goals=episode.goals,
+            observations_every_s=episode.observations_every_s,
         ),
         software=software(),
         trace=ran.trace,
@@ -384,6 +388,7 @@ def _play(
         end_s=started_duration_s(
             scenario(simulator.catalogue, episode.scenario_id), condition.duration_days
         ),
+        every_s=episode.observations_every_s,
     )
     if not 0.0 <= episode.end_s <= played.end_s:
         raise ValueError(
