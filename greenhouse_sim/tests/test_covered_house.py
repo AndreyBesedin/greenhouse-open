@@ -7,7 +7,6 @@ the run from the start; and a day costs well under a second."""
 import json
 import math
 import sys
-import time
 from pathlib import Path
 from typing import Any, Final
 
@@ -17,6 +16,7 @@ import scipy.linalg
 from pydantic import ValidationError
 from scipy.integrate import solve_ivp
 
+from greenhouse_sim.climate import vanthoor
 from greenhouse_sim.climate.commands import Schedule
 from greenhouse_sim.climate.covered import CoveredHouse, envelope_volume_m3, house_nodes, plain
 from greenhouse_sim.climate.exponential import matrix_exponential
@@ -88,6 +88,11 @@ BDF_G_KG: Final = 1e-3
 # cover's little heat holds back, and the exponential's rounding.
 LIMIT_C: Final = 1e-5
 LIMIT_G_KG: Final = 1e-6
+# What a day of the climate box under the cold spring day may cost: half as
+# much again as its 2,893 exponentials and 18,762 evaluations of its
+# equations, so that pieces halved far more often than they need fail it.
+DAY_EXPONENTIALS: Final = 4_500
+DAY_RATES: Final = 28_000
 
 
 def _greenlights_house(given: dict[str, float]) -> tuple[HouseNodes, np.ndarray, Held]:
@@ -449,13 +454,31 @@ def test_a_checkpoint_of_its_cover_beyond_what_a_run_reaches_is_refused() -> Non
                 checkpoints.upload_checkpoint(restored, changed)
 
 
-def test_it_runs_a_day_in_well_under_a_second() -> None:
+def test_a_day_costs_a_few_thousand_pieces(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A day of the climate box, counted by its work rather than timed, so
+    that a busy machine does not fail it: its pieces' exponentials and its
+    equations' evaluations, about half a second on a laptop."""
+    counted = {"exponentials": 0, "rates": 0}
+
+    def exponential(matrix: np.ndarray) -> np.ndarray:
+        counted["exponentials"] += 1
+        return matrix_exponential(matrix)
+
+    rates = HouseNodes.rates
+
+    def counted_rates(nodes: HouseNodes, state: np.ndarray, held: Held) -> np.ndarray:
+        counted["rates"] += 1
+        return rates(nodes, state, held)
+
+    monkeypatch.setattr(vanthoor, "matrix_exponential", exponential)
+    monkeypatch.setattr(HouseNodes, "rates", counted_rates)
     house = CoveredHouse(_box_run(), house_nodes(BOX.envelope, BOX.cover, _box_run().glass))
     house.air_at(60.0)
-
-    started = time.perf_counter()
+    before = dict(counted)
     house.air_at(DAY_S)
-    assert time.perf_counter() - started < 1.0
+
+    assert counted["exponentials"] - before["exponentials"] < DAY_EXPONENTIALS
+    assert counted["rates"] - before["rates"] < DAY_RATES
 
 
 def test_the_sky_is_the_weathers_where_it_records_it() -> None:
