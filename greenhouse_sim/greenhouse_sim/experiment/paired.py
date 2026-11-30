@@ -85,6 +85,7 @@ from greenhouse_sim.experiment import (
 from greenhouse_sim.json_schemas import JSON_SCHEMA_DIALECT
 from greenhouse_sim.scenarios.layout_files import DEFAULT_LAYOUT
 from greenhouse_sim.services.errors import NotFound, ServiceError
+from greenhouse_sim.services.playback import CONSUMER_CADENCE_S
 from greenhouse_sim.services.runs import started_duration_s, started_weather
 from greenhouse_sim.services.scenario_files import file_digest
 from greenhouse_sim.services.scenarios import run_manifest, scenario
@@ -174,6 +175,9 @@ class Experiment(BaseModel):
             budget=self.budget,
             goals=() if benchmark is None else benchmark.context_goals(),
             cadence=None if benchmark is None else benchmark.episodes.cadence,
+            observations_every_s=(
+                CONSUMER_CADENCE_S if benchmark is None else benchmark.episodes.observations_every_s
+            ),
         )
 
     @model_validator(mode="after")
@@ -421,7 +425,11 @@ def score_record(
 
 
 def score_experiment(
-    simulator: Simulator, out: Path, *, said: Callable[[str], None] = print
+    simulator: Simulator,
+    out: Path,
+    *,
+    said: Callable[[str], None] = print,
+    benchmarks: Sequence[Benchmark] = (),
 ) -> tuple[int, ...]:
     """Scores again each record of an experiment's directory `out`, in the
     order of their numbers (`score_record`), and writes the scores of each
@@ -430,15 +438,16 @@ def score_experiment(
     scored: one that cannot be read as a record, that replays to another
     digest, or that `check_record` refuses, each said with why. The scores
     already beside a record not scored are left as they are. Each is scored
-    on the benchmark the directory's experiment names, if it names one.
-    Refused for a directory that holds no record."""
+    on the benchmark the directory's experiment names, if it names one,
+    looked up among the packaged ones and `benchmarks`, as the run looked it
+    up. Refused for a directory that holds no record."""
     numbered = sorted(
         (int(path.stem), path) for path in (out / EPISODES).glob("*.json") if path.stem.isdecimal()
     )
     if not numbered:
         raise ValueError(f"{out} holds no episode's record to score")
     benchmark = experiment_benchmark(
-        Experiment.model_validate_json((out / EXPERIMENT_FILE).read_bytes())
+        Experiment.model_validate_json((out / EXPERIMENT_FILE).read_bytes()), benchmarks
     )
     (out / SCORES).mkdir(exist_ok=True)
     not_scored = []
@@ -487,5 +496,6 @@ def _again(simulator: Simulator, record: records.EpisodeRecord) -> EpisodeCarrie
         compute_budget_s=record.policy.compute_budget_s,
         budget=record.policy.budget,
         goals=record.policy.goals,
+        observations_every_s=record.policy.observations_every_s,
     )
     return carry_out_episode(simulator, episode, place=record.place)
