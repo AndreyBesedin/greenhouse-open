@@ -40,9 +40,10 @@ with its digest, frozen before any baseline is scored on it:
   and version, and its file's SHA-256 when it is not packaged;
 - **its conditions,** split in two: *tuning*, on which a baseline with
   settings to choose may be tuned, and *held-out*, run once for a result;
-- **its episodes:** their end, the warm-up their measures leave out, the
-  bounds of a policy's cadence, its compute budget, and the information
-  budget every matched policy is given;
+- **its episodes:** their end, the warm-up their measures leave out, how
+  often a policy is given its sensors' readings, the bounds of a policy's
+  cadence, its compute budget, and the information budget every matched
+  policy is given;
 - **its principal and that principal's grants,** the same for every policy;
 - **its goals,** given to each policy in its context, each constraint with
   the tolerance an episode meets it within;
@@ -528,14 +529,17 @@ class CadenceBounds(BaseModel):
 
 class BenchmarkEpisodes(BaseModel):
     """A benchmark's episodes: their end and the warm-up their measures leave
-    out, in seconds from the run's start; the bounds of a policy's cadence;
-    the compute each decision is given, in seconds; and the information
-    budget every matched policy is given, which gives no truth."""
+    out, in seconds from the run's start; how often a policy is given its
+    sensors' readings, each sample taken at a multiple of it from the run's
+    start; the bounds of a policy's cadence; the compute each decision is
+    given, in seconds; and the information budget every matched policy is
+    given, which gives no truth."""
 
     model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
 
     end_s: PositiveFloat
     warm_up_s: NonNegativeFloat
+    observations_every_s: PositiveFloat
     cadence: CadenceBounds
     compute_budget_s: PositiveFloat
     budget: InformationBudget
