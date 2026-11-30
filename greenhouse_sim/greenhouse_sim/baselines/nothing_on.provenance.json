@@ -1,0 +1,28 @@
+{
+  "provenance_version": 1,
+  "name": "nothing_on",
+  "version": "1",
+  "factory": "greenhouse_sim.baselines.nothing_on:NothingOn",
+  "description": "Every device kept as it is: it gives no plan, so in a scenario with no controller and no daily commands every device stays off. The floor the other baselines are compared with.",
+  "source": {
+    "citation": "the repository",
+    "address": null,
+    "licence": "Apache-2.0",
+    "version": null,
+    "section": "greenhouse_sim/greenhouse_sim/baselines/nothing_on.py"
+  },
+  "fidelity": "own_rule",
+  "departures": [],
+  "information": "matched",
+  "parameters": [
+    {
+      "name": "decide_every_s",
+      "value": 300.0,
+      "unit": "s",
+      "source": "the cadence of example 03 (examples/03_close_the_loop.py), as the other simple rules decide"
+    }
+  ],
+  "reads": [],
+  "gives": [],
+  "reference_test": "greenhouse_sim/tests/test_baselines.py::test_nothing_on_keeps_every_level_at_zero"
+}

@@ -120,13 +120,25 @@ NOT_A_POLICYS: Final = (
 )
 
 
+# The baselines a benchmark compares policies with (decision 0081): policies
+# like any other, held to what the port's modules may import.
+BASELINES: Final = "greenhouse_sim/greenhouse_sim/baselines"
+
+
+def _a_policys_modules() -> list[str]:
+    """The port's modules, and every baseline's."""
+    baselines = sorted(p.relative_to(OPEN).as_posix() for p in (OPEN / BASELINES).glob("*.py"))
+    assert baselines, f"no module in {BASELINES}"
+    return [*POLICY_PORT_MODULES, *baselines]
+
+
 def test_a_policys_port_imports_nothing_a_policy_may_not_read() -> None:
-    """Its modules reach the run through the playback and the context's
-    sources, not the simulated world's state. This holds what they import
-    themselves; it is not a sandbox."""
+    """Its modules, and the baselines', reach the run through the playback
+    and the context's sources, not the simulated world's state. This holds
+    what they import themselves; it is not a sandbox."""
     imported = sorted(
         (path, lineno, module)
-        for path in POLICY_PORT_MODULES
+        for path in _a_policys_modules()
         for lineno, module in _modules_imported(OPEN / path)
         if _not_a_policys(module)
     )
@@ -140,10 +152,11 @@ RUN_CARRIED_OUT: Final = "run_carried_out"
 
 def test_a_policys_port_reads_nothing_of_what_its_evaluator_reads() -> None:
     """The evaluator's instruments are a module the port's may not import,
-    and none of them asks the playback for the run as carried out."""
+    and none of them, nor a baseline, asks the playback for the run as
+    carried out."""
     asked = sorted(
         (path, node.lineno)
-        for path in POLICY_PORT_MODULES
+        for path in _a_policys_modules()
         for node in ast.walk(ast.parse((OPEN / path).read_text(), path))
         if isinstance(node, ast.Attribute) and node.attr == RUN_CARRIED_OUT
     )

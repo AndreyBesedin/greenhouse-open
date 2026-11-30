@@ -1,0 +1,47 @@
+{
+  "provenance_version": 1,
+  "name": "naive_heating",
+  "version": "1",
+  "factory": "greenhouse_sim.baselines.naive_heating:NaiveHeating",
+  "description": "Example 03's rule: the first heater on below one temperature and off above another, by the first sensor of the air's temperature, its last reading delivered since the rule last decided, as it was with none; every five minutes. Its band is its settings, on_below_c and off_above_c; example 03's is 15 and 17 °C. A smoke test: one sensor, one heater, nothing else.",
+  "source": {
+    "citation": "the repository",
+    "address": null,
+    "licence": "Apache-2.0",
+    "version": null,
+    "section": "greenhouse_sim/greenhouse_sim/baselines/naive_heating.py"
+  },
+  "fidelity": "own_rule",
+  "departures": [],
+  "information": "matched",
+  "parameters": [
+    {
+      "name": "on_below_c",
+      "value": 15.0,
+      "unit": "°C",
+      "source": "example 03 (examples/03_close_the_loop.py), its ON_BELOW_C; a setting"
+    },
+    {
+      "name": "off_above_c",
+      "value": 17.0,
+      "unit": "°C",
+      "source": "example 03 (examples/03_close_the_loop.py), its OFF_ABOVE_C; a setting"
+    },
+    {
+      "name": "decide_every_s",
+      "value": 300.0,
+      "unit": "s",
+      "source": "example 03 (examples/03_close_the_loop.py), its STEP_S"
+    }
+  ],
+  "reads": [
+    "air_temperature_c"
+  ],
+  "gives": [
+    {
+      "kind": "set_level",
+      "does": "heats"
+    }
+  ],
+  "reference_test": "greenhouse_sim/tests/test_baselines.py::test_example_03s_rule_switches_its_heater_at_its_band"
+}
