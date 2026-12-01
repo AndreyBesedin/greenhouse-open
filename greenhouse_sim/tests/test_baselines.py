@@ -391,8 +391,10 @@ def test_each_baselines_provenance_names_the_policy_its_factory_makes() -> None:
     """Each packaged file validates, is named for its baseline, and names
     the policy its factory makes from its parameters: its identity and its
     cadence; each an own rule given what every matched policy is, but the
-    published economic controller, adapted and an oracle."""
+    house's own controller, a privileged reference, and the published
+    economic controller, adapted and an oracle."""
     assert [p.name for p in packaged_provenances()] == [
+        "controller_loops",
         "economic_nmpc",
         "naive_heating",
         "nothing_on",
@@ -410,7 +412,11 @@ def test_each_baselines_provenance_names_the_policy_its_factory_makes() -> None:
         if described.name == "economic_nmpc":
             assert (described.fidelity, described.information) == ("adapted", "oracle")
             continue
-        assert described.fidelity == "own_rule" and described.information == "matched"
+        # Each an own rule, matched, but the house's own controller, a
+        # privileged reference.
+        privileged = described.name == "controller_loops"
+        assert described.fidelity == "own_rule"
+        assert described.information == ("privileged" if privileged else "matched")
         assert (REPOSITORY / described.source.section).is_file()
 
 

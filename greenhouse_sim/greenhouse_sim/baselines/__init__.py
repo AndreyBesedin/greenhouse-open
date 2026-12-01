@@ -18,6 +18,10 @@ see, its parameters, what it reads and gives, and its reference test.
 - `thermostat_and_vents`: heating and venting by day and by night with
   hysteresis and a dead band between them, and drying above a humidity
   limit, after the climate controller's loops.
+- `controller_loops`: a privileged reference, not a baseline to rank: a
+  policy that keeps everything, run on a benchmark's reference scenario,
+  so that the house's own controller's loops, reading its true air, run
+  it (P25.7).
 - `economic_nmpc`: the published economic controller, Panagopoulos et al.
   (2025), an oracle given the weather to come: a rule layer's lines chosen
   every 15 minutes over 6 hours to minimise the benchmark's priced score as
