@@ -7,7 +7,8 @@ conditions, and its policies' entries, each with the seeds of its trials.
 The runner runs every policy, at each of its seeds, on every condition, in
 the file's order: for each condition, each policy, each seed. Each episode
 is numbered from 0 in that order and runs on a run of its own. It writes
-into a directory of its own:
+into a directory of its own, its names those of
+`evaluation.experiment_directory`:
 
 - `experiment.json`, the file as given, and `experiment.sha256`, its digest
   as `sha256sum` writes it;
@@ -47,7 +48,7 @@ simulator's (decision 0052), given to `run`, `check` and `score` alike.
 import hashlib
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
-from typing import Annotated, Final, Self, TextIO
+from typing import Annotated, Self, TextIO
 
 from greenhouse_protocol import experiment as records
 from greenhouse_protocol.actions import Identifier
@@ -73,6 +74,23 @@ from pydantic import (
 
 from greenhouse_sim.benchmarks import benchmark_named
 from greenhouse_sim.domain.parts import Part
+
+# The directory's names, still given here as they were before they moved.
+from greenhouse_sim.evaluation.experiment_directory import (
+    DELIVERIES as DELIVERIES,
+)
+from greenhouse_sim.evaluation.experiment_directory import (
+    DIGEST_FILE as DIGEST_FILE,
+)
+from greenhouse_sim.evaluation.experiment_directory import (
+    EPISODES as EPISODES,
+)
+from greenhouse_sim.evaluation.experiment_directory import (
+    EXPERIMENT_FILE as EXPERIMENT_FILE,
+)
+from greenhouse_sim.evaluation.experiment_directory import (
+    SCORES as SCORES,
+)
 from greenhouse_sim.evaluation.scoring import score_episode
 from greenhouse_sim.experiment import (
     PLAN_ID,
@@ -90,13 +108,6 @@ from greenhouse_sim.services.runs import started_duration_s, started_weather
 from greenhouse_sim.services.scenario_files import file_digest
 from greenhouse_sim.services.scenarios import run_manifest, scenario
 from greenhouse_sim.services.simulator import Simulator
-
-# What the runner writes in its directory.
-EXPERIMENT_FILE: Final = "experiment.json"
-DIGEST_FILE: Final = "experiment.sha256"
-EPISODES: Final = "episodes"
-DELIVERIES: Final = "deliveries"
-SCORES: Final = "scores"
 
 
 class ExperimentPolicy(BaseModel):
