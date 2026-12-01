@@ -1,0 +1,153 @@
+{
+  "model_version": 1,
+  "name": "economic_nmpc_house",
+  "version": 1,
+  "description": "The first benchmark's house, climate-spring version 1, as the economic controller predicts it: fitted by research/baselines/economic_nmpc/fit.py on its tuning conditions, from the house's sensors and the weather to come, under levels drawn at random (collect.py).",
+  "house_air": "whole_house",
+  "fitted_on": {
+    "benchmark": "climate-spring",
+    "benchmark_version": 1,
+    "seeds": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "days": 7.0,
+    "levels": "the heater at a level drawn from 0 to 1 in tenths, and the three roof vents at one drawn from 0, 0.05, 0.1, 0.2, 0.3, 0.5, 0.75 and 1 (shut three times in ten), each draw held for 5 to 60 minutes; the fans off and the door shut",
+    "script": "research/baselines/economic_nmpc/fit.py"
+  },
+  "errors": [
+    {
+      "seed": 1,
+      "fitted_with": true,
+      "against": "sensors",
+      "temperature_k": 0.605,
+      "humidity_pct": 1.45
+    },
+    {
+      "seed": 1,
+      "fitted_with": true,
+      "against": "air",
+      "temperature_k": 0.598,
+      "humidity_pct": 0.99
+    },
+    {
+      "seed": 2,
+      "fitted_with": true,
+      "against": "sensors",
+      "temperature_k": 0.657,
+      "humidity_pct": 1.49
+    },
+    {
+      "seed": 2,
+      "fitted_with": true,
+      "against": "air",
+      "temperature_k": 0.67,
+      "humidity_pct": 1.06
+    },
+    {
+      "seed": 3,
+      "fitted_with": true,
+      "against": "sensors",
+      "temperature_k": 0.666,
+      "humidity_pct": 1.52
+    },
+    {
+      "seed": 3,
+      "fitted_with": true,
+      "against": "air",
+      "temperature_k": 0.662,
+      "humidity_pct": 1.05
+    },
+    {
+      "seed": 4,
+      "fitted_with": true,
+      "against": "sensors",
+      "temperature_k": 0.601,
+      "humidity_pct": 1.51
+    },
+    {
+      "seed": 4,
+      "fitted_with": true,
+      "against": "air",
+      "temperature_k": 0.586,
+      "humidity_pct": 1.02
+    },
+    {
+      "seed": 1,
+      "fitted_with": false,
+      "against": "sensors",
+      "temperature_k": 0.607,
+      "humidity_pct": 1.46
+    },
+    {
+      "seed": 1,
+      "fitted_with": false,
+      "against": "air",
+      "temperature_k": 0.598,
+      "humidity_pct": 0.99
+    },
+    {
+      "seed": 2,
+      "fitted_with": false,
+      "against": "sensors",
+      "temperature_k": 0.658,
+      "humidity_pct": 1.57
+    },
+    {
+      "seed": 2,
+      "fitted_with": false,
+      "against": "air",
+      "temperature_k": 0.674,
+      "humidity_pct": 1.2
+    },
+    {
+      "seed": 3,
+      "fitted_with": false,
+      "against": "sensors",
+      "temperature_k": 0.669,
+      "humidity_pct": 1.51
+    },
+    {
+      "seed": 3,
+      "fitted_with": false,
+      "against": "air",
+      "temperature_k": 0.67,
+      "humidity_pct": 1.06
+    },
+    {
+      "seed": 4,
+      "fitted_with": false,
+      "against": "sensors",
+      "temperature_k": 0.605,
+      "humidity_pct": 1.53
+    },
+    {
+      "seed": 4,
+      "fitted_with": false,
+      "against": "air",
+      "temperature_k": 0.582,
+      "humidity_pct": 1.02
+    }
+  ],
+  "floor_m2": 115.2,
+  "air_heat_capacity_j_m3_k": 1206.0,
+  "glass_inner_resistance_m2k_w": 0.1216216216216216,
+  "film_still_w_m2k": 5.8,
+  "film_per_wind_w_m2k": 4.1,
+  "vent_count": 3,
+  "vent_width_m": 4.0,
+  "vent_height_m": 0.8,
+  "vent_largest_angle_rad": 0.7853981633974483,
+  "smooth_k": 0.1,
+  "smooth_m_s": 0.001,
+  "air_volume_m3": 470.414549,
+  "heater_w": 30000.0,
+  "glass_m2": 277.314728,
+  "leak_per_h": 0.440335,
+  "leak_per_h_per_m_s": 0.038544,
+  "vent_stack": 0.021081,
+  "vent_wind": 0.023318,
+  "sun_share": 0.435427
+}

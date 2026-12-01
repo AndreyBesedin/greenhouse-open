@@ -364,10 +364,18 @@ def test_the_thermostat_and_vents_refuse_settings_that_heat_and_vent_at_once() -
         _started(ThermostatAndVents({}, None), _context(sensors=("humidity_front",)))
 
 
+# The economic controller's house model, a file its settings name.
+HOUSE_MODEL: Final = Path(__file__).resolve().parents[1] / (
+    "greenhouse_sim/baselines/economic_nmpc.house.v1.json"
+)
+
+
 def _settings(provenance_of: BaselineProvenance) -> dict[str, JsonValue]:
     """The settings its provenance's parameters give, those its factory takes."""
     if provenance_of.name == "naive_heating":
         return {p.name: p.value for p in provenance_of.parameters if p.name != "decide_every_s"}
+    if provenance_of.name == "economic_nmpc":
+        return {"house_model": str(HOUSE_MODEL)}
     return {}
 
 
@@ -381,22 +389,28 @@ def _example(name: str) -> ModuleType:
 
 # Each packaged baseline's fidelity: the conventional controller adapts
 # GreenLight's controls, a grower's practice drives them as a proxy, and
-# the rest are the repository's own rules.
+# the economic controller adapts its paper; the rest are the repository's
+# own rules.
 FIDELITY: Final = {
     "agc4_reference_setpoints": "proxy",
     "controller_loops": "own_rule",
+    "economic_nmpc": "adapted",
     "katzin_2021_controls": "adapted",
     "naive_heating": "own_rule",
     "nothing_on": "own_rule",
     "thermostat_and_vents": "own_rule",
 }
 
+# The references' information; every other baseline is matched.
+INFORMATION: Final = {"controller_loops": "privileged", "economic_nmpc": "oracle"}
+
 
 def test_each_baselines_provenance_names_the_policy_its_factory_makes() -> None:
     """Each packaged file validates, is named for its baseline, and names
     the policy its factory makes from its parameters: its identity and its
     cadence. Each is matched, but the house's own controller, a privileged
-    reference; an own rule's source is its module."""
+    reference, and the published economic controller, an oracle; an own
+    rule's source is its module."""
     assert [p.name for p in packaged_provenances()] == list(FIDELITY)
     for described in packaged_provenances():
         made = PolicyEntry(factory=described.factory, settings=_settings(described)).make()
@@ -408,8 +422,7 @@ def test_each_baselines_provenance_names_the_policy_its_factory_makes() -> None:
         )
         assert made.decide_every_s == cadence
         assert described.fidelity == FIDELITY[described.name]
-        privileged = described.name == "controller_loops"
-        assert described.information == ("privileged" if privileged else "matched")
+        assert described.information == INFORMATION.get(described.name, "matched")
         if described.fidelity == "own_rule":
             assert (REPOSITORY / described.source.section).is_file()
 

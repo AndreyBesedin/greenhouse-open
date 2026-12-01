@@ -5,7 +5,9 @@ distributions listed in its own `pyproject.toml` - nothing else. That one
 rule keeps the open core publishable: an import of a package that is not a
 declared dependency, including anything that only exists in some
 application consuming these packages, fails here before it fails for a user who
-installed the package on its own.
+installed the package on its own. An optional extra's distribution is
+imported only within the code that needs it, never as a module is, so that
+the package imports without it.
 """
 
 import ast
@@ -24,10 +26,17 @@ PACKAGES = ("greenhouse_protocol", "greenhouse_sim", "greenhouse_adapters")
 IMPORT_NAMES: dict[str, str] = {}
 
 
-def _declared(package: str) -> set[str]:
+def _declared(package: str, *, optional: bool = False) -> set[str]:
+    """The import names of a package's dependencies, or of its optional
+    extras' if `optional`."""
     project = tomllib.loads((OPEN / package / "pyproject.toml").read_text())["project"]
+    requirements = (
+        [r for extra in project.get("optional-dependencies", {}).values() for r in extra]
+        if optional
+        else project.get("dependencies", [])
+    )
     names = set()
-    for requirement in project.get("dependencies", []):
+    for requirement in requirements:
         distribution = re.match(r"[A-Za-z0-9_.-]+", requirement)
         assert distribution, requirement
         normalised = distribution.group(0).lower().replace("-", "_")
@@ -61,11 +70,56 @@ def _imports(package: str) -> set[tuple[str, int, str]]:
 def test_a_package_imports_only_the_standard_library_itself_and_its_dependencies(
     package: str,
 ) -> None:
-    allowed = {package, *_declared(package), *sys.stdlib_module_names}
+    allowed = {
+        package,
+        *_declared(package),
+        *_declared(package, optional=True),
+        *sys.stdlib_module_names,
+    }
     undeclared = sorted(item for item in _imports(package) if item[2] not in allowed)
     assert not undeclared, f"{package} imports undeclared packages:\n" + "\n".join(
         f"  {path}:{lineno} imports {name}" for path, lineno, name in undeclared
     )
+
+
+@pytest.mark.parametrize("package", PACKAGES)
+def test_an_optional_extra_is_imported_only_where_it_is_needed(package: str) -> None:
+    """An optional extra's distribution is imported within a function, not
+    as a module is, so that the package imports without the extra."""
+    optional = _declared(package, optional=True)
+    at_import = sorted(
+        (path.relative_to(OPEN).as_posix(), node.lineno, alias)
+        for path in (OPEN / package / package).rglob("*.py")
+        for node in _run_at_import(ast.parse(path.read_text(), str(path)).body)
+        for alias in _imported(node)
+        if alias in optional
+    )
+    assert not at_import, at_import
+
+
+def _run_at_import(statements: list[ast.stmt]) -> list[ast.stmt]:
+    """The statements a module runs as it is imported: its own, and those
+    of its conditions and handlers, but not its functions' or classes'."""
+    found: list[ast.stmt] = []
+    for statement in statements:
+        found.append(statement)
+        if isinstance(statement, ast.If):
+            found += _run_at_import(statement.body) + _run_at_import(statement.orelse)
+        elif isinstance(statement, ast.Try):
+            found += _run_at_import(statement.body) + _run_at_import(statement.orelse)
+            found += _run_at_import(statement.finalbody)
+            for handler in statement.handlers:
+                found += _run_at_import(handler.body)
+    return found
+
+
+def _imported(statement: ast.stmt) -> list[str]:
+    """The top-level names an import statement imports."""
+    if isinstance(statement, ast.ImportFrom) and statement.level == 0 and statement.module:
+        return [statement.module.split(".")[0]]
+    if isinstance(statement, ast.Import):
+        return [alias.name.split(".")[0] for alias in statement.names]
+    return []
 
 
 def test_the_protocol_depends_on_no_other_open_package() -> None:

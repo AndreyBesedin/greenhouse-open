@@ -12,6 +12,12 @@ dependencies = [
     "duckdb>=2.0",
 ]
 
+[project.optional-dependencies]
+# The economic controller's solver (P25.9): CasADi, with the IPOPT it
+# bundles, pinned; run by hand, not in CI, as the repository's pinned
+# third-party tools are.
+nmpc = ["casadi==3.8.2"]
+
 [build-system]
 requires = ["poetry-core>=2.0"]
 build-backend = "poetry.core.masonry.api"
@@ -62,6 +68,12 @@ files = ["greenhouse_sim", "tests"]
 # (its BDF, its matrix exponential), ships no type information.
 [[tool.mypy.overrides]]
 module = ["scipy", "scipy.*"]
+ignore_missing_imports = true
+
+# CasADi, the economic controller's optional solver, ships no type
+# information, and is not installed without its extra.
+[[tool.mypy.overrides]]
+module = ["casadi", "casadi.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

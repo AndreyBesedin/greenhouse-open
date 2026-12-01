@@ -1,0 +1,221 @@
+{
+  "provenance_version": 1,
+  "name": "economic_nmpc",
+  "version": "1",
+  "factory": "greenhouse_sim.baselines.economic_nmpc:EconomicNmpc",
+  "description": "A cascaded economic NMPC: a rule layer sets the heater from a heating line and the roof vents from a ventilation line and a humidity line, each by a smoothed proportional band, every minute; above it, every 15 minutes, the three lines over the next 6 hours in 15-minute steps are chosen to minimise the benchmark's priced score as a model of the house predicts it with the rule layer in the loop, plus a penalty on the lines' moves, and the first step's lines are kept until the next solve. Given the weather to come, an oracle. Its house model is a file its settings name (house_model), fitted on the benchmark's tuning conditions; its solver is IPOPT through CasADi, the optional extra greenhouse-sim[nmpc].",
+  "source": {
+    "citation": "Panagopoulos, I., McAllister, R. D., van Mourik, S. and Keviczky, T. (2025), A cascaded economic model predictive control approach to greenhouse climate control, IFAC-PapersOnLine 59(23), 443-448",
+    "address": "https://doi.org/10.1016/j.ifacol.2025.11.828",
+    "licence": "CC BY-NC-ND 4.0, the paper's; written from the paper alone, its code repository having no licence",
+    "version": "the published version",
+    "section": "Sec. 3, the rule-based controller (Fig. 2, eqs 3 to 6, Table 1); Sec. 4, the economic NMPC (eqs 7 to 11); Sec. 5, its settings: horizon, weights, solver"
+  },
+  "fidelity": "adapted",
+  "departures": [
+    "D1. Its objective is the benchmark's priced score: the heat its heater gives at the benchmark's price, and the air's time outside each goal's bounds at the goal's penalty. The paper's crop and its yield (lettuce, van Henten's model), and its CO2 and ventilation costs, are left out.",
+    "D2. The paper's hard bounds on its outputs are the benchmark's goals, kept softly at their penalties: the air's temperature within a band by day and another by night, each for its hours, and its relative humidity below a limit. In the program each excess is a slack variable, an exact penalty.",
+    "D3. No CO2 line and no CO2 dosing: the house has no CO2 source.",
+    "D4. Heating is the heater's level, full at its rated 30 kW (about 260 W per m2 of floor), not the paper's 150 W per m2: scaled to it, the heater could not hold the band on cold nights.",
+    "D5. Ventilation is the roof vents' level, one for the three. The paper's smooth maximum of the ventilation its temperature and its humidity ask for (eq. 6) is worked out in the paper's units, at its maximum of 7.5 L per m2 and s, then divided by that maximum and capped at fully open, as eq. 6 can give up to ln 2 more. The vents' flow is the house's, by the stack and the wind, not a rate the controller commands.",
+    "D6. The fans are left as they start, off, and the door, which the benchmark does not grant, shut: the paper's house has neither. The benchmark's house has no dehumidifier.",
+    "D7. The rule layer decides every minute, the paper's every 15 minutes: the house's air alone holds heat and settles within minutes, so that its heating band, held for 5 minutes or more, swings the air past it. The lines' steps, the time between solves and the horizon are the paper's: 15 minutes, 15 minutes and 6 hours.",
+    "D8. Its prediction model is the benchmark house's air, its temperature and humidity ratio, one well-mixed volume exchanging heat and water with the outside through its glass, leaks and vents, heated by its heater and the sun, fitted on the benchmark's tuning conditions from its sensors and the weather to come: not the paper's lettuce greenhouse. Its vents' maximum and the absolute value they flow by are smoothed, as the paper smooths its rule layer. Its predictions over 6 hours, from each quarter hour's reading under the levels the run gave, stray from the sensors' mean by 0.60 to 0.67 K and 1.45 to 1.57 %, root mean square, on each tuning condition, fitted with it or without it, and from the house's true air by 0.58 to 0.67 K and 1.0 to 1.2 % (its file's errors): most by day, as one share of the global radiation stands for the sun at every angle, and by some 0.25 K at night, the sensors' mean reading warm.",
+    "D9. The air it starts each prediction from is the mean of the latest reading of each of the house's sensors, which the port delivers every five minutes, carried on between readings by its house model under the levels it gave and the weather to come; not the true state the paper's controller is given.",
+    "D10. The weather to come is the run's own, issued every 15 minutes for the next 6 hours in 15-minute steps; it reads its outside air's temperature and relative humidity, its wind's speed and its global radiation. The paper's weather is radiation, CO2, temperature and humidity, measured and resampled to 15 minutes.",
+    "D11. The paper's penalty on its lines' moves is kept by its ratio to its weight on heat: a move of a line by 1 K or 1 % costs the heat that ratio gives, at the benchmark's heat price. The paper's weights' units are not stated: they are taken per W per m2 a 15-minute step.",
+    "D12. Its lines are rounded to a thousandth before the rule layer uses them, and its levels to a twentieth, each given only when it changes, so that a solver's last digits move no plan and a level's every small change is not a switch.",
+    "D13. Of its own, where the paper says nothing: before its first solve its lines are a heating line of 15 C, a ventilation line of 26 C and a humidity line of 90 %; a solve that fails, or that reaches 200 iterations, keeps the last solution's lines a step on; and its first guess is the last solution a step on, with IPOPT's multipliers.",
+    "D14. The sensors it reads are every house sensor of the air's temperature and of its humidity, averaged, the imperfect back pair included, as the matched thermostat and vents rule reads them."
+  ],
+  "information": "oracle",
+  "parameters": [
+    {
+      "name": "heating_band_k",
+      "value": 6.0,
+      "unit": "K",
+      "source": "Panagopoulos et al. (2025), Table 1: the heating's P-band"
+    },
+    {
+      "name": "venting_band_k",
+      "value": 5.0,
+      "unit": "K",
+      "source": "Panagopoulos et al. (2025), Table 1: the ventilation's P-band"
+    },
+    {
+      "name": "humidity_band_pct",
+      "value": 15.0,
+      "unit": "%",
+      "source": "Panagopoulos et al. (2025), Table 1: the humidity's P-band"
+    },
+    {
+      "name": "venting_most",
+      "value": 7.5,
+      "unit": "L m-2 s-1",
+      "source": "Panagopoulos et al. (2025), Table 1: the ventilation's maximum, for temperature and humidity; kept as its smooth maximum's scale (D5)"
+    },
+    {
+      "name": "heating_c_low",
+      "value": 0.0,
+      "unit": "°C",
+      "source": "Panagopoulos et al. (2025), eq. 9"
+    },
+    {
+      "name": "heating_c_high",
+      "value": 35.0,
+      "unit": "°C",
+      "source": "Panagopoulos et al. (2025), eq. 9"
+    },
+    {
+      "name": "venting_c_low",
+      "value": 0.0,
+      "unit": "°C",
+      "source": "Panagopoulos et al. (2025), eq. 9"
+    },
+    {
+      "name": "venting_c_high",
+      "value": 35.0,
+      "unit": "°C",
+      "source": "Panagopoulos et al. (2025), eq. 9"
+    },
+    {
+      "name": "humidity_pct_low",
+      "value": 65.0,
+      "unit": "%",
+      "source": "Panagopoulos et al. (2025), eq. 9"
+    },
+    {
+      "name": "humidity_pct_high",
+      "value": 95.0,
+      "unit": "%",
+      "source": "Panagopoulos et al. (2025), eq. 9"
+    },
+    {
+      "name": "dead_band_most_k",
+      "value": 30.0,
+      "unit": "K",
+      "source": "Panagopoulos et al. (2025), eq. 8: the ventilation line at most 30 K above the heating line"
+    },
+    {
+      "name": "paper_heat_weight",
+      "value": 5.715e-06,
+      "unit": "per W m-2 a step",
+      "source": "Panagopoulos et al. (2025), Sec. 5: c_u's heat term; its units not stated (D11)"
+    },
+    {
+      "name": "paper_move_weight_venting",
+      "value": 1e-05,
+      "unit": "per K2 a step",
+      "source": "Panagopoulos et al. (2025), Sec. 5: C_s's ventilation term"
+    },
+    {
+      "name": "paper_move_weight_heating",
+      "value": 1e-06,
+      "unit": "per K2 a step",
+      "source": "Panagopoulos et al. (2025), Sec. 5: C_s's heating term"
+    },
+    {
+      "name": "paper_move_weight_humidity",
+      "value": 1e-06,
+      "unit": "per %2 a step",
+      "source": "Panagopoulos et al. (2025), Sec. 5: C_s's humidity term"
+    },
+    {
+      "name": "line_step_s",
+      "value": 900.0,
+      "unit": "s",
+      "source": "Panagopoulos et al. (2025), Sec. 2 and 5: its 15-minute step, and a solve at each"
+    },
+    {
+      "name": "horizon_steps",
+      "value": 24.0,
+      "unit": "steps",
+      "source": "Panagopoulos et al. (2025), Sec. 5: 6 hours, 24 steps"
+    },
+    {
+      "name": "decide_every_s",
+      "value": 60.0,
+      "unit": "s",
+      "source": "own choice (D7): the rule layer every minute, the benchmark's shortest cadence"
+    },
+    {
+      "name": "heat_eur_mj",
+      "value": 0.02508,
+      "unit": "EUR MJ-1",
+      "source": "the benchmark climate-spring version 1: its price of heat"
+    },
+    {
+      "name": "penalty_air_temperature_by_day",
+      "value": 0.03,
+      "unit": "EUR m-2 (K h)-1",
+      "source": "the benchmark climate-spring version 1: its penalty by day, a convention of its own"
+    },
+    {
+      "name": "penalty_air_temperature_by_night",
+      "value": 0.03,
+      "unit": "EUR m-2 (K h)-1",
+      "source": "the benchmark climate-spring version 1: its penalty by night, a convention of its own"
+    },
+    {
+      "name": "penalty_air_humidity",
+      "value": 0.005,
+      "unit": "EUR m-2 (% h)-1",
+      "source": "the benchmark climate-spring version 1: its penalty for humidity, a convention of its own"
+    },
+    {
+      "name": "first_heating_c",
+      "value": 15.0,
+      "unit": "°C",
+      "source": "own choice (D13): the night band's foot"
+    },
+    {
+      "name": "first_venting_c",
+      "value": 26.0,
+      "unit": "°C",
+      "source": "own choice (D13): the day band's top"
+    },
+    {
+      "name": "first_humidity_pct",
+      "value": 90.0,
+      "unit": "%",
+      "source": "own choice (D13): the humidity limit"
+    },
+    {
+      "name": "line_digits",
+      "value": 3.0,
+      "unit": "digits",
+      "source": "own choice (D12)"
+    },
+    {
+      "name": "level_step",
+      "value": 0.05,
+      "unit": "level",
+      "source": "own choice (D12), as the conventional controller's"
+    },
+    {
+      "name": "most_iterations",
+      "value": 200.0,
+      "unit": "iterations",
+      "source": "own choice (D13)"
+    }
+  ],
+  "reads": [
+    "air_temperature_c",
+    "relative_humidity_pct",
+    "outside_air_temperature_c",
+    "outside_relative_humidity_pct",
+    "outside_wind_speed_m_s",
+    "outside_global_radiation_w_m2"
+  ],
+  "gives": [
+    {
+      "kind": "set_level",
+      "does": "heats"
+    },
+    {
+      "kind": "set_level",
+      "does": "opens"
+    }
+  ],
+  "reference_test": "greenhouse_sim/tests/test_economic_nmpc.py::test_its_rule_layer_gives_its_levels_on_a_hand_made_series"
+}

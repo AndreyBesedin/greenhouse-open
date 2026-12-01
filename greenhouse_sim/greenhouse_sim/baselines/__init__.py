@@ -30,6 +30,12 @@ see, its parameters, what it reads and gives, and its reference test.
   policy that keeps everything, run on a benchmark's reference scenario,
   so that the house's own controller's loops, reading its true air, run
   it (P25.7).
+- `economic_nmpc`: the published economic controller, Panagopoulos et al.
+  (2025), an oracle given the weather to come: a rule layer's lines chosen
+  every 15 minutes over 6 hours to minimise the benchmark's priced score as
+  a model of the house predicts it. Its solver is the optional extra
+  `greenhouse-sim[nmpc]` (`economic_nmpc_problem`), and its house model a
+  file its settings name.
 
 What they read of the house, and the devices they may set, they find
 through `house`.
