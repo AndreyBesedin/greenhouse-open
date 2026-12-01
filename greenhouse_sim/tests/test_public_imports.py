@@ -48,6 +48,12 @@ PUBLIC_IMPORTS: dict[str, tuple[str, ...]] = {
         "score_experiment",
         "score_record",
     ),
+    # The baselines, each a factory an experiment names by its import path,
+    # and their provenance (decision 0081).
+    "greenhouse_sim.baselines": ("packaged_provenances", "provenance"),
+    "greenhouse_sim.baselines.nothing_on": ("NothingOn",),
+    "greenhouse_sim.baselines.naive_heating": ("NaiveHeating",),
+    "greenhouse_sim.baselines.thermostat_and_vents": ("ThermostatAndVents",),
     # Looking at a simulation.
     "greenhouse_sim.world.envelope": ("Envelope",),
     "greenhouse_sim.world.geometry": (

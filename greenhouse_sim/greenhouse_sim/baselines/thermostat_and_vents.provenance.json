@@ -1,0 +1,120 @@
+{
+  "provenance_version": 1,
+  "name": "thermostat_and_vents",
+  "version": "1",
+  "factory": "greenhouse_sim.baselines.thermostat_and_vents:ThermostatAndVents",
+  "description": "Heating to a setpoint by day and another by night, on below it by half a band and off above it by as much; the vents open above a venting setpoint by day and by night, and closed below it by a band, the vents closing above where the heater switches off by a dead band at least, and the fans running while the vents are open; and, with a sensor of the air's humidity, drying above a humidity limit by half a band, until below it by as much. The house's sensors of each quantity are averaged, their latest readings; the day is told by the run's clock. After the structure of the climate controller's loops, on what the sensors read.",
+  "source": {
+    "citation": "the repository",
+    "address": null,
+    "licence": "Apache-2.0",
+    "version": null,
+    "section": "greenhouse_sim/greenhouse_sim/baselines/thermostat_and_vents.py"
+  },
+  "fidelity": "own_rule",
+  "departures": [],
+  "information": "matched",
+  "parameters": [
+    {
+      "name": "day_from_s",
+      "value": 25200.0,
+      "unit": "s",
+      "source": "the climate controller's day, from 7 h (greenhouse_sim/greenhouse_sim/climate/control.py, DAY_FROM_S; decision 0042)"
+    },
+    {
+      "name": "night_from_s",
+      "value": 68400.0,
+      "unit": "s",
+      "source": "the climate controller's night, from 19 h (greenhouse_sim/greenhouse_sim/climate/control.py, NIGHT_FROM_S; decision 0042)"
+    },
+    {
+      "name": "heating_day_c",
+      "value": 18.0,
+      "unit": "°C",
+      "source": "the reference greenhouse's heating loop (greenhouse_sim/greenhouse_sim/scenarios/manifests/reference_greenhouse.json)"
+    },
+    {
+      "name": "heating_night_c",
+      "value": 16.0,
+      "unit": "°C",
+      "source": "the reference greenhouse's heating loop (greenhouse_sim/greenhouse_sim/scenarios/manifests/reference_greenhouse.json)"
+    },
+    {
+      "name": "heating_band_c",
+      "value": 1.0,
+      "unit": "K",
+      "source": "the reference greenhouse's heating loop (greenhouse_sim/greenhouse_sim/scenarios/manifests/reference_greenhouse.json)"
+    },
+    {
+      "name": "venting_day_c",
+      "value": 21.0,
+      "unit": "°C",
+      "source": "own choice: the venting setpoint the controller's tests pair with heating at 18 °C (greenhouse_sim/tests/test_climate_control.py)"
+    },
+    {
+      "name": "venting_night_c",
+      "value": 19.0,
+      "unit": "°C",
+      "source": "own choice: the venting setpoint the controller's tests pair with heating at 16 °C (greenhouse_sim/tests/test_climate_control.py)"
+    },
+    {
+      "name": "venting_band_c",
+      "value": 1.0,
+      "unit": "K",
+      "source": "the climate controller's default venting band (greenhouse_sim/greenhouse_sim/climate/control.py)"
+    },
+    {
+      "name": "vents_open_to",
+      "value": 1.0,
+      "unit": "1",
+      "source": "own choice: the vents open fully, in one stage"
+    },
+    {
+      "name": "dead_band_c",
+      "value": 1.0,
+      "unit": "K",
+      "source": "the climate controller's default dead band (greenhouse_sim/greenhouse_sim/climate/control.py)"
+    },
+    {
+      "name": "humidity_pct",
+      "value": 85.0,
+      "unit": "%",
+      "source": "own choice: the target the controller's tests dry to (greenhouse_sim/tests/test_climate_control.py)"
+    },
+    {
+      "name": "humidity_band_pct",
+      "value": 5.0,
+      "unit": "%",
+      "source": "the climate controller's default humidity band (greenhouse_sim/greenhouse_sim/climate/control.py)"
+    },
+    {
+      "name": "decide_every_s",
+      "value": 60.0,
+      "unit": "s",
+      "source": "the controller's loops, which act within the minute (greenhouse_sim/greenhouse_sim/climate/control.py)"
+    }
+  ],
+  "reads": [
+    "air_temperature_c",
+    "relative_humidity_pct"
+  ],
+  "gives": [
+    {
+      "kind": "set_level",
+      "does": "heats"
+    },
+    {
+      "kind": "set_level",
+      "does": "opens"
+    },
+    {
+      "kind": "set_level",
+      "does": "moves_air"
+    },
+    {
+      "kind": "set_level",
+      "does": "dries"
+    }
+  ],
+  "reference_test": "greenhouse_sim/tests/test_baselines.py::test_the_thermostat_and_vents_follow_a_hand_made_day"
+}

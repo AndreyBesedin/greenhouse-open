@@ -40,7 +40,10 @@ one Python can import where the runner runs. Example 06's policy is
 rule with its band as its settings, `on_below_c` and `off_above_c`, 15 and
 17 °C for example 03's own. An example's file name begins with a number,
 which no import path can, so the policy has a module of its own. The
-commands below find it with `PYTHONPATH=examples`.
+commands below find it with `PYTHONPATH=examples`. The module gives the
+simulator's baseline of the same name, which an experiment may also name
+from any folder, as `greenhouse_sim.baselines.naive_heating:NaiveHeating`
+(P25.5).
 
 ## The experiment's file
 
