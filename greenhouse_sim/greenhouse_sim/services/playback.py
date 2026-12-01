@@ -545,6 +545,8 @@ class Playback:
         # The day a stepped playback has worked out only as far as its clock
         # needed, if one is: the last of its days worked out.
         self._live: _LiveDay | None = None
+        # Its state under its plan as last made, its clock's fields aside.
+        self._state_of_plan: tuple[RunPlan, PlaybackState] | None = None
         # Its run's plans, in the protocol's gateway on its clock, with the
         # run as the executor; and the local operator's plan of target
         # changes, as last revised.
@@ -1429,23 +1431,41 @@ class Playback:
         if self._failure is not None:
             raise PlaybackFailed(failure_reason(self._failure)) from self._failure
         planned = self._executor.plan()
-        return PlaybackState(
-            scenario_id=self.scenario_id,
-            run_id=self.run_id,
-            layout=self.layout,
-            epoch=self._epoch,
-            greenhouse_id=self.greenhouse_id,
-            started_at=self.start,
-            simulated_now=self.start + timedelta(seconds=self._time_s),
-            time_s=self._time_s,
-            day=run_day(self._time_s),
-            playing=self._playing,
-            seconds_per_day=self._seconds_per_day,
-            worked_out_s=self._worked_out_s(),
-            every_s=self.every_s,
-            targets=list(planned.targeted()),
-            commands=list(planned.commanded()),
-            crop=list(planned.crop_spelled()),
+        held = self._state_of_plan
+        if held is None or held[0] is not planned or held[1].epoch != self._epoch:
+            # Its plan's lists made and checked once a plan, not at every
+            # step of a clock whose plan holds every action an episode gave.
+            held = (
+                planned,
+                PlaybackState(
+                    scenario_id=self.scenario_id,
+                    run_id=self.run_id,
+                    layout=self.layout,
+                    epoch=self._epoch,
+                    greenhouse_id=self.greenhouse_id,
+                    started_at=self.start,
+                    simulated_now=self.start,
+                    time_s=0.0,
+                    day=run_day(0.0),
+                    playing=False,
+                    seconds_per_day=self._seconds_per_day,
+                    worked_out_s=0.0,
+                    every_s=self.every_s,
+                    targets=list(planned.targeted()),
+                    commands=list(planned.commanded()),
+                    crop=list(planned.crop_spelled()),
+                ),
+            )
+            self._state_of_plan = held
+        return held[1].model_copy(
+            update={
+                "simulated_now": self.start + timedelta(seconds=self._time_s),
+                "time_s": self._time_s,
+                "day": run_day(self._time_s),
+                "playing": self._playing,
+                "seconds_per_day": self._seconds_per_day,
+                "worked_out_s": self._worked_out_s(),
+            }
         )
 
     def state(self) -> PlaybackState:
