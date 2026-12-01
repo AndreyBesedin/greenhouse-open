@@ -384,6 +384,7 @@ def test_each_baselines_provenance_names_the_policy_its_factory_makes() -> None:
     the policy its factory makes from its parameters: its identity and its
     cadence."""
     assert [p.name for p in packaged_provenances()] == [
+        "controller_loops",
         "naive_heating",
         "nothing_on",
         "thermostat_and_vents",
@@ -397,7 +398,11 @@ def test_each_baselines_provenance_names_the_policy_its_factory_makes() -> None:
             described.version,
         )
         assert made.decide_every_s == cadence
-        assert described.fidelity == "own_rule" and described.information == "matched"
+        # Each an own rule, matched, but the house's own controller, a
+        # privileged reference.
+        privileged = described.name == "controller_loops"
+        assert described.fidelity == "own_rule"
+        assert described.information == ("privileged" if privileged else "matched")
         assert (REPOSITORY / described.source.section).is_file()
 
 

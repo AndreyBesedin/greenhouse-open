@@ -93,10 +93,11 @@ Example 06 writes this one:
 - **`keep_deliveries`:** the episodes whose deliveries are kept, by
   number (below).
 
-The episodes run one after another, in the file's order: for each
-condition, each policy, each of its seeds. They are numbered from 0 in
-that order. Example 06 has four conditions and two policies at no seed, so
-an episode's number is `2 × condition + policy`: 0 and 1 are the two bands
+The episodes run in the file's order: for each condition, each policy,
+each of its seeds, one after another, or several at once
+([below](#run-episodes-at-once)). They are numbered from 0 in that order.
+Example 06 has four conditions and two policies at no seed, so an
+episode's number is `2 × condition + policy`: 0 and 1 are the two bands
 on the first condition, 6 and 7 on the last.
 
 ## Who may act
@@ -153,6 +154,49 @@ An episode of half an hour of the climate box takes about four seconds.
 Each revision a policy gives works the run's day out again under the new
 plan, so a policy that changes its mind often takes longer than one that
 does not.
+
+## Run episodes at once
+
+```bash
+PYTHONPATH=examples uv run python -m greenhouse_sim.experiment \
+  --authorisation my-experiment/authorisation.json \
+  run my-experiment/experiment.json --out results/ --jobs 4
+```
+
+`--jobs N` runs up to N episodes at once, each in a process of its own,
+started afresh (spawned, not forked: the simulator runs threads), with a
+simulator of its own given the same authorisation. The episodes start in
+the file's order and end in any. Each is written as it ends, under its
+number in the file's order, and the command says each as it ends, so its
+lines may come in another order than on one job.
+
+The records do not depend on it. An episode runs on a run of its own, and
+its record and scores depend only on what it names, so they are the same,
+byte for byte, on one job or many: the same digests, the same deliveries
+and the same scores. Only what varies from one run to the next anyway
+differs: each decision's `took_s` on the runner's timer, and the two
+measures made of them, `decision-time-median` and `decision-time-largest`.
+
+Each process starts from nothing: it imports the simulator, about a
+second, and the policy's factory by its name, which it finds as the
+runner does, here through `PYTHONPATH`. It holds an episode's run in
+memory of its own, so a machine runs as many at once as it has cores
+and memory for.
+
+An episode that fails stops the experiment. No other starts; those
+running end and are written; the command says which failed as it fails,
+and once the others have ended it exits 1 with the failed episode's
+traceback from its process, naming the episode (`EpisodeFailed`). What
+was written stays, to be removed before the experiment runs again.
+
+From Python, `run_experiment(simulator, given, out, jobs=4)` does the
+same. Each worker's simulator is made afresh with the authorisation, the
+crew and the limits of the one given, so more than one job is refused,
+before anything is written, for a simulator that holds what a simulator
+made afresh would not know: a run store, or a scenario registered with
+it. A script that runs an experiment on more than one job keeps that
+work under `if __name__ == "__main__":`, as any script that spawns
+processes must, since each process imports the script again.
 
 ## What it writes
 
@@ -375,8 +419,9 @@ the same run; the last runs example 06, which the fast checks leave out.
   whose code changes under the same name and settings checks as another
   digest, so raise its identity's version when its code changes. The
   commit says nothing of changes not yet committed.
-- **One process.** The episodes run one after another in the runner's
-  process. A policy in a process of its own, over the port, steers a run
-  on the wall clock instead, and the runner does not step it.
+- **A policy in its run's process.** An episode's policy is stepped in
+  the process that runs its run: the runner's, or with `--jobs` a worker's
+  of its own. A policy in a process of its own, over the port, steers a
+  run on the wall clock instead, and the runner does not step it.
 - **The start.** A condition changes a run's seed, weather and length,
   not its start: every episode starts at its scenario's start.
