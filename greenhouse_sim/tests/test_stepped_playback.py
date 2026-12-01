@@ -13,9 +13,9 @@ from greenhouse_protocol.actions import ActionKind, SetLevel
 from greenhouse_protocol.authorisation import AuthorisationConfig, AuthorisationGroup, Grant
 from greenhouse_protocol.budget import InformationBudget
 from greenhouse_protocol.context import CapabilityContext
-from greenhouse_protocol.contracts.policy import Decision, Delivery, PolicyIdentity, Revise
+from greenhouse_protocol.contracts.policy import Decision, Delivery, Keep, PolicyIdentity, Revise
 from greenhouse_protocol.experiment import EpisodeRecord
-from greenhouse_protocol.plan import Asap, PlannedAction, Principal, PrincipalKind
+from greenhouse_protocol.plan import Asap, At, PlannedAction, Principal, PrincipalKind
 
 from greenhouse_sim.experiment import Episode, carry_out_episode
 from greenhouse_sim.services.playback import Playback
@@ -74,14 +74,37 @@ class Toggles:
     def stop(self) -> None: ...
 
 
+class Tomorrow(Toggles):
+    """At its first decision, its heater on at 1 h the next day; nothing
+    after: a plan changed for a later day than the one under way."""
+
+    def decide(self, at: datetime, delivered: Delivery) -> Decision:
+        Toggles.delivered.append(delivered)
+        if len(Toggles.delivered) > 1:
+            return Keep()
+        action = SetLevel(device_id=self._heater, level=1.0)
+        planned = PlannedAction(
+            action_id="heater_tomorrow",
+            action=action,
+            timing=At(at=at + timedelta(hours=25)),
+            proposed_by=self._principal,
+        )
+        return Revise(actions=(planned,))
+
+
 def _episode(
-    scenario_id: str, end_s: float, every_s: float, *, whole_days: bool
+    scenario_id: str,
+    end_s: float,
+    every_s: float,
+    *,
+    whole_days: bool,
+    policy: type[Toggles] = Toggles,
 ) -> tuple[EpisodeRecord, list[Delivery], float]:
     """The episode's record and deliveries, and the seconds it took, its
     playback stepped as far as its clock needs, or by whole days."""
     episode = Episode(
         scenario_id=scenario_id,
-        policy=Toggles(every_s),
+        policy=policy(every_s),
         principal=POLICY,
         end_s=end_s,
         observations_every_s=60.0,
@@ -114,6 +137,21 @@ def _same_episode(scenario_id: str, end_s: float, every_s: float) -> tuple[float
     assert all(delivery.observations for delivery in given[1:])
     assert len(stepped.outcomes) >= 2 * (len(given) - 1)
     return stepped_s, whole_s
+
+
+def test_a_change_for_a_later_day_leaves_no_day_under_way_unfinished() -> None:
+    """A plan changed at the first decision for 1 h the next day: the day
+    under way is worked out to its end before the next one, its readings all
+    delivered, as by whole days."""
+    stepped, given, _ = _episode(
+        "climate_box", 30 * HOUR_S, 1800.0, whole_days=False, policy=Tomorrow
+    )
+    whole, given_whole, _ = _episode(
+        "climate_box", 30 * HOUR_S, 1800.0, whole_days=True, policy=Tomorrow
+    )
+    assert [len(d.observations) for d in given] == [len(d.observations) for d in given_whole]
+    assert given == given_whole
+    assert stepped.digest == whole.digest
 
 
 def test_a_stepped_episode_is_the_episode_of_whole_days() -> None:

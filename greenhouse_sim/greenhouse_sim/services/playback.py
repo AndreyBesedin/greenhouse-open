@@ -1016,12 +1016,13 @@ class Playback:
 
     def _next_day(self) -> int:
         """The day to work out next: the day a target change is worked into,
-        if one is, or the day after the last worked out."""
+        if one is, or the day under way, if a stepped playback has one, or
+        the day after the last worked out; whichever is the earliest, so that
+        a change for a later day never leaves the day under way unfinished."""
+        day = len(self._worked) if self._live is None else self._live.day
         if self._again_from is not None:
-            return min(len(self._worked), int(self._again_from // DAY_S))
-        if self._live is not None:
-            return self._live.day
-        return len(self._worked)
+            return min(day, int(self._again_from // DAY_S))
+        return day
 
     def _work(self) -> None:
         days = round(self.end_s / DAY_S)
