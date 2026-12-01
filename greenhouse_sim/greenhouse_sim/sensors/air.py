@@ -205,6 +205,7 @@ def observe(
     weather_at: WeatherAt | None = None,
     from_s: float = 0.0,
     every_s: float | None = None,
+    whenever_delivered: bool = False,
 ) -> list[Observation]:
     """Every reading `sensors` have delivered of the air by `until_s`, and of
     the weather, if a weather station reads it, from samples taken from
@@ -212,7 +213,8 @@ def observe(
     sensors would have read them, if `clean`. With `every_s`, only the
     samples taken at a multiple of it from the run's start: those a consumer
     following the run at that cadence receives, each the reading the whole
-    log has then, its draws included."""
+    log has then, its draws included. If `whenever_delivered`, every reading
+    of a sample taken by `until_s`, however late it is delivered."""
     source = RecordSource(type=SourceType.SIMULATION, source_id=run_id)
     observations: list[Observation] = []
     # Moment by moment, each moment's air and weather worked out once for
@@ -233,7 +235,7 @@ def observe(
         observation_type = OBSERVATION_TYPES[sensor.kind]
         latency = 0.0 if clean else sensor.imperfections.latency_s
         index = sample_index(sensor, moment)
-        if moment + latency > until_s:
+        if moment + latency > until_s and not whenever_delivered:
             continue
         outside = weather_then(moment) if weather_then is not None else None
         truth = reads(sensor, air_then(moment), outside)

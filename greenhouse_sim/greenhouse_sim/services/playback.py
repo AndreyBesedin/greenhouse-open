@@ -109,7 +109,13 @@ from greenhouse_sim.scenarios.layout_files import DEFAULT_LAYOUT
 from greenhouse_sim.services import scenario_files
 from greenhouse_sim.services.checkpoints import make_checkpoint
 from greenhouse_sim.services.climate_runs import checked_actions, run_schedule
-from greenhouse_sim.services.crop_log import CropActionDone, crop_actions_done, crop_records
+from greenhouse_sim.services.crop import scenario_crop
+from greenhouse_sim.services.crop_log import (
+    WALK_S,
+    CropActionDone,
+    crop_actions_done,
+    crop_records,
+)
 from greenhouse_sim.services.errors import Conflict, InvalidRequest, NotFound, ServiceError
 from greenhouse_sim.services.fields import air_through_a_run
 from greenhouse_sim.services.gateway import (
@@ -163,7 +169,13 @@ from greenhouse_sim.services.runs import (
     crop_action_refusal,
 )
 from greenhouse_sim.services.scenarios import SceneChanges, changed, layout_name, scenario
-from greenhouse_sim.services.sensors import Stopped, delivered_between, run_start
+from greenhouse_sim.services.sensors import (
+    Stopped,
+    delivered_between,
+    latest_delivery_s,
+    readings_taken,
+    run_start,
+)
 
 if TYPE_CHECKING:
     # Typed only: the simulator imports this module, through `stored_playback`.
@@ -312,11 +324,14 @@ class RecordsAfter[R: (Observation, Event)]:
 @dataclass(frozen=True)
 class _Packed:
     """One day of a log: how many records, when each was delivered, in
-    seconds from the run's start, in order, and the records, compressed."""
+    seconds from the run's start, in order, and the records, compressed; or,
+    for a day worked out only so far (`_LiveDay`), the records themselves,
+    compressed once the day is whole."""
 
     count: int
     delivered_s: tuple[float, ...]
     packed: bytes
+    records: tuple[Observation, ...] | tuple[Event, ...] | None = None
 
 
 # A day an epoch carried on was kept through already: nothing of it is held, as
@@ -342,6 +357,16 @@ class _Log[R: (Observation, Event)]:
             count=len(records),
             delivered_s=tuple((delivered(r) - self._start).total_seconds() for r in records),
             packed=gzip.compress(self._adapter.dump_json(list(records))),
+        )
+
+    def live(self, records: Sequence[R]) -> _Packed:
+        """A day worked out only so far, its records kept as they are, since
+        it is worked further at every step of the clock."""
+        return _Packed(
+            count=len(records),
+            delivered_s=tuple((delivered(r) - self._start).total_seconds() for r in records),
+            packed=b"",
+            records=tuple(records),
         )
 
     def after(
@@ -377,12 +402,37 @@ class _Log[R: (Observation, Event)]:
             if held is not None and held[0] is day:
                 self._read_back.move_to_end(index)
                 return held[1]
-        records: list[R] = self._adapter.validate_json(gzip.decompress(day.packed))
+        records: list[R] = (
+            list(day.records)  # type: ignore[arg-type]
+            if day.records is not None
+            else self._adapter.validate_json(gzip.decompress(day.packed))
+        )
         with self._lock:
             self._read_back[index] = (day, records)
             while len(self._read_back) > DAYS_READ_BACK:
                 self._read_back.popitem(last=False)
         return records
+
+
+@dataclass
+class _LiveDay:
+    """The day a stepped playback has worked out only as far as its clock has
+    needed (`step_to`), not to its end: its sensors' readings taken so far,
+    whenever each is delivered, those taken at every moment up to
+    `taken_through_s`; and its crop's records. A change of the plan from a
+    moment drops the readings taken from it, which are taken again under
+    the plan as it is; and its crop's records, only if it comes before
+    `crop_from_s`, the end of the last of the crop's steps that its walk
+    finds ended, before which the records depend on the air: its harvests
+    and crop actions are at the day's start, and the walk finds the crop as
+    those steps left it."""
+
+    day: int
+    through_s: float
+    readings: list[Observation]
+    taken_through_s: float
+    crop: tuple[list[Observation], list[Event], list[CropActionDone]] | None = None
+    crop_from_s: float = -math.inf
 
 
 def delivered(record: Observation | Event) -> datetime:
@@ -492,6 +542,11 @@ class Playback:
         self._again_from: float | None = None
         self._changes = 0
         self._changed = threading.Event()
+        # The day a stepped playback has worked out only as far as its clock
+        # needed, if one is: the last of its days worked out.
+        self._live: _LiveDay | None = None
+        # Its state under its plan as last made, its clock's fields aside.
+        self._state_of_plan: tuple[RunPlan, PlaybackState] | None = None
         # Its run's plans, in the protocol's gateway on its clock, with the
         # run as the executor; and the local operator's plan of target
         # changes, as last revised.
@@ -846,7 +901,7 @@ class Playback:
                         return self._state()
                 day, run, changes = self._next_day(), self._run(), self._changes
                 assigned = self._executor.crop_actions_on(day)
-            if not self._work_day(day, run, changes, assigned):
+            if not self._work_day_through(day, run, changes, assigned, time_s):
                 with self._lock:
                     return self._state()
 
@@ -961,10 +1016,13 @@ class Playback:
 
     def _next_day(self) -> int:
         """The day to work out next: the day a target change is worked into,
-        if one is, or the day after the last worked out."""
+        if one is, or the day under way, if a stepped playback has one, or
+        the day after the last worked out; whichever is the earliest, so that
+        a change for a later day never leaves the day under way unfinished."""
+        day = len(self._worked) if self._live is None else self._live.day
         if self._again_from is not None:
-            return min(len(self._worked), int(self._again_from // DAY_S))
-        return len(self._worked)
+            return min(day, int(self._again_from // DAY_S))
+        return day
 
     def _work(self) -> None:
         days = round(self.end_s / DAY_S)
@@ -1161,7 +1219,147 @@ class Playback:
             del self._worked[day:]
             self._worked.append(worked)
             self._again_from = None
+            if self._live is not None and self._live.day >= day:
+                # A day worked out whole in place of one worked out so far.
+                self._live = None
             if done:
+                # What its crop actions did is done, or refused, as the
+                # clock has passed them, and as it passes them from now.
+                self._executor.carried_out(
+                    {action.assignment_id: action.carried for action in done}
+                )
+                self._gateway.advance(self._executor.instant(self._time_s))
+        return True
+
+    def _moment_s(self, reading: Observation) -> float:
+        """When a reading was taken, in seconds from the run's start."""
+        return (reading.timestamp - self.start).total_seconds()
+
+    def _work_day_through(
+        self,
+        day: int,
+        run: RunRequest,
+        changes: int,
+        assigned: Sequence[Assignment],
+        until_s: float,
+    ) -> bool:
+        """Works day `day` of `run` out through `until_s` alone, as a clock
+        stepped there needs it (`step_to`), and publishes it as `_work_day`
+        does, unless its plan changed meanwhile: whole, once `until_s` reaches
+        its end. Its readings are taken from where the day was last worked out
+        to, or from where its plan changed, the readings before kept, since
+        the run is the same until the change; its heat, for the hours ended
+        by then; its crop's records, again only when its plan changed. Its
+        records are those `_work_day` gives the day, as far as they are
+        delivered: an episode's do not depend on how its day was worked. A
+        whole day not begun is worked out by `_work_day`, as a worker steps
+        its epoch's days."""
+        day_start = day * DAY_S
+        day_end = (day + 1) * DAY_S
+        through = min(until_s, day_end)
+        with self._lock:
+            live = self._live if self._live is not None and self._live.day == day else None
+            again = self._again_from
+        if live is None and through >= day_end:
+            return self._work_day(day, run, changes, assigned)
+        named = self.run_id if run.plan.actions else None
+        if live is None:
+            # A day begun: from the readings taken late the day before, which
+            # are delivered in it.
+            first = 0.0 if day == 0 else day_start - latest_delivery_s(self._simulator, run)
+            live = _LiveDay(
+                day=day,
+                through_s=day_start,
+                readings=[],
+                taken_through_s=math.nextafter(first, -math.inf),
+            )
+        readings = live.readings
+        taken_through = live.taken_through_s
+        if again is not None and again <= taken_through:
+            readings = [r for r in readings if self._moment_s(r) < again]
+            taken_through = math.nextafter(again, -math.inf)
+        try:
+            # Compared by moment, never by dividing it by a cadence, so that
+            # no sample is taken twice.
+            readings = readings + [
+                reading
+                for reading in readings_taken(
+                    self._simulator,
+                    run,
+                    max(0.0, taken_through),
+                    through,
+                    every_s=self.every_s,
+                    named=named,
+                    stop=self._stopped,
+                )
+                if self._moment_s(reading) > taken_through
+            ]
+            if self._stopped.is_set():
+                return False
+            crop, crop_from = live.crop, live.crop_from_s
+            recrop = crop is None or (again is not None and again < crop_from)
+            if recrop:
+                walked, harvests = crop_records(self._simulator, run, day, self.start, self.run_id)
+                done: list[CropActionDone] = (
+                    crop_actions_done(self._simulator, run, day, self.start, assigned)
+                    if assigned
+                    else []
+                )
+                crop = (walked, harvests, done)
+                step_s = scenario_crop(self._simulator, run).growth.step_s
+                crop_from = day_start + math.floor(WALK_S / step_s) * step_s
+            if self._stopped.is_set():
+                return False
+            heated = heat_records(
+                self._simulator, run, day, self.start, self.run_id, through_s=through
+            )
+        except Stopped:
+            return False
+        except Exception as error:
+            logger.exception("the playback of %s failed", self.run_id)
+            with self._lock:
+                self._failure = error
+            return False
+        assert crop is not None  # worked out when it was none
+        walked, harvests, done = crop
+        start_s, end_s = (-math.inf if day == 0 else day_start), day_end
+        delivered_in_day = [
+            r for r in readings if start_s < (delivered(r) - self.start).total_seconds() <= end_s
+        ]
+        observations = sorted(
+            [*delivered_in_day, *walked, *heated],
+            key=lambda r: (delivered(r), r.sensor_id or r.scope_id or r.plant_id or ""),
+        )
+        made = [action.event for action in done if action.event is not None]
+        worked_by_plant = sorted(harvests, key=lambda e: (e.timestamp, e.plant_id or ""))
+        events = sorted([*worked_by_plant, *made], key=lambda e: e.timestamp)
+        whole = through >= day_end
+        worked = (
+            (self._observations.packed(observations), self._events.packed(events))
+            if whole
+            else (self._observations.live(observations), self._events.live(events))
+        )
+        with self._lock:
+            self._advance()
+            if changes != self._changes:
+                # Worked out under a plan changed since: worked again.
+                return True
+            del self._worked[day:]
+            self._worked.append(worked)
+            self._again_from = None
+            self._live = (
+                None
+                if whole
+                else _LiveDay(
+                    day=day,
+                    through_s=through,
+                    readings=readings,
+                    taken_through_s=through,
+                    crop=crop,
+                    crop_from_s=crop_from,
+                )
+            )
+            if done and recrop:
                 # What its crop actions did is done, or refused, as the
                 # clock has passed them, and as it passes them from now.
                 self._executor.carried_out(
@@ -1227,30 +1425,48 @@ class Playback:
     def _worked_out_s(self) -> float:
         """How far its records are worked out under its targets as they are:
         its days, but none past a target change still being worked in."""
-        worked_out = len(self._worked) * DAY_S
+        worked_out = len(self._worked) * DAY_S if self._live is None else self._live.through_s
         return worked_out if self._again_from is None else min(worked_out, self._again_from)
 
     def _state(self) -> PlaybackState:
         if self._failure is not None:
             raise PlaybackFailed(failure_reason(self._failure)) from self._failure
         planned = self._executor.plan()
-        return PlaybackState(
-            scenario_id=self.scenario_id,
-            run_id=self.run_id,
-            layout=self.layout,
-            epoch=self._epoch,
-            greenhouse_id=self.greenhouse_id,
-            started_at=self.start,
-            simulated_now=self.start + timedelta(seconds=self._time_s),
-            time_s=self._time_s,
-            day=run_day(self._time_s),
-            playing=self._playing,
-            seconds_per_day=self._seconds_per_day,
-            worked_out_s=self._worked_out_s(),
-            every_s=self.every_s,
-            targets=list(planned.targeted()),
-            commands=list(planned.commanded()),
-            crop=list(planned.crop_spelled()),
+        held = self._state_of_plan
+        if held is None or held[0] is not planned or held[1].epoch != self._epoch:
+            # Its plan's lists made and checked once a plan, not at every
+            # step of a clock whose plan holds every action an episode gave.
+            held = (
+                planned,
+                PlaybackState(
+                    scenario_id=self.scenario_id,
+                    run_id=self.run_id,
+                    layout=self.layout,
+                    epoch=self._epoch,
+                    greenhouse_id=self.greenhouse_id,
+                    started_at=self.start,
+                    simulated_now=self.start,
+                    time_s=0.0,
+                    day=run_day(0.0),
+                    playing=False,
+                    seconds_per_day=self._seconds_per_day,
+                    worked_out_s=0.0,
+                    every_s=self.every_s,
+                    targets=list(planned.targeted()),
+                    commands=list(planned.commanded()),
+                    crop=list(planned.crop_spelled()),
+                ),
+            )
+            self._state_of_plan = held
+        return held[1].model_copy(
+            update={
+                "simulated_now": self.start + timedelta(seconds=self._time_s),
+                "time_s": self._time_s,
+                "day": run_day(self._time_s),
+                "playing": self._playing,
+                "seconds_per_day": self._seconds_per_day,
+                "worked_out_s": self._worked_out_s(),
+            }
         )
 
     def state(self) -> PlaybackState:
