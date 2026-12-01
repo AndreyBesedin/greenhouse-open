@@ -23,7 +23,7 @@ from pydantic import BaseModel
 
 from greenhouse_protocol.assignment import Assignment, ExecutionReport
 from greenhouse_protocol.authorisation import AuthorisationConfig
-from greenhouse_protocol.benchmark import EpisodeScores, MeasureDefinition
+from greenhouse_protocol.benchmark import Benchmark, EpisodeScores, MeasureDefinition
 from greenhouse_protocol.budget import InformationBudget
 from greenhouse_protocol.context import CapabilityContext
 from greenhouse_protocol.contracts.consumer import ForecastBatch, OutcomeBatch
@@ -55,6 +55,7 @@ PUBLISHED: Final[dict[str, type[BaseModel]]] = {
     "episode-record.schema.json": EpisodeRecord,
     "measure-definition.schema.json": MeasureDefinition,
     "episode-scores.schema.json": EpisodeScores,
+    "benchmark.schema.json": Benchmark,
 }
 
 

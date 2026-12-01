@@ -32,9 +32,34 @@ software. A value is a number, or *not comparable* with its reason
 What a benchmark of a class compares, and what it may only report, is
 `refused_by_class`'s rule. The arithmetic each definition implies is in
 `greenhouse_protocol.measuring`.
+
+A benchmark is a file too, read through `Benchmark`, named and versioned,
+with its digest, frozen before any baseline is scored on it:
+
+- **its scenario,** by its id and layout, each model it runs by part, name
+  and version, and its file's SHA-256 when it is not packaged;
+- **its conditions,** split in two: *tuning*, on which a baseline with
+  settings to choose may be tuned, and *held-out*, run once for a result;
+- **its episodes:** their end, the warm-up their measures leave out, the
+  bounds of a policy's cadence, its compute budget, and the information
+  budget every matched policy is given;
+- **its principal and that principal's grants,** the same for every policy;
+- **its goals,** given to each policy in its context, each constraint with
+  the tolerance an episode meets it within;
+- **its prices,** each with its source and date, a penalty's a convention it
+  states;
+- **its measures,** each *compared* or *reported*;
+- **its references:** runs reported beside the matched policies and never
+  ranked with them, each privileged or an oracle, with the departures from
+  the benchmark it alone may make, its own scenario or its own budget.
+
+`Benchmark.refusals` says why a benchmark's file is not one, against the
+measures' definitions. A change to a benchmark is a new version, and
+results on two versions are not compared.
 """
 
 from collections.abc import Mapping, Sequence
+from datetime import date
 from enum import StrEnum
 from functools import cache
 from importlib.resources import files
@@ -45,19 +70,25 @@ from pydantic import (
     ConfigDict,
     Field,
     FiniteFloat,
+    NonNegativeFloat,
+    PositiveFloat,
     PositiveInt,
     StringConstraints,
     model_validator,
 )
 
 from greenhouse_protocol.actions import Identifier
-from greenhouse_protocol.budget import Name, Sha256
-from greenhouse_protocol.experiment import Software, settings_sha256
+from greenhouse_protocol.authorisation import Grant
+from greenhouse_protocol.budget import InformationBudget, Name, Sha256
+from greenhouse_protocol.context import Goal, GoalSense
+from greenhouse_protocol.experiment import Condition, ModelRan, Software, settings_sha256
+from greenhouse_protocol.plan import Principal
 
 # The formats of a definition and of an episode's scores, changed when a
 # reader of the last could misread them.
 MEASURE_DEFINITION_VERSION: Final = 1
 EPISODE_SCORES_VERSION: Final = 1
+BENCHMARK_FILE_VERSION: Final = 1
 # A measure's name, as its file and every score name it: lower case words
 # joined by hyphens.
 type MeasureName = Annotated[str, StringConstraints(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")]
@@ -425,3 +456,297 @@ def refused_by_class(
                         " does not compare"
                     )
     return tuple(refusals)
+
+
+def _named_once(kind: str, names: Sequence[object]) -> None:
+    repeated = sorted({str(name) for name in names if names.count(name) > 1})
+    if repeated:
+        raise ValueError(f"a benchmark names {kind} more than once: {repeated}")
+
+
+class Information(StrEnum):
+    """What a policy is given to decide with, against what every matched
+    policy is (decisions 0061 and 0081)."""
+
+    MATCHED = "matched"  # the observations, the clock and the benchmark's budget
+    PRIVILEGED = "privileged"  # it reads what no policy may, such as the true air
+    ORACLE = "oracle"  # it is given what no one could know then, such as the weather to come
+
+
+class BenchmarkScenario(BaseModel):
+    """The scenario a benchmark's episodes run: its id and layout, each
+    model it runs, by part, name and version, with the parameter set it
+    runs with where it names one, and its file's SHA-256 when it is not
+    packaged with the simulator."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    scenario_id: Name
+    layout: Name
+    models: Annotated[tuple[ModelRan, ...], Field(min_length=1)]
+    file_sha256: Sha256 | None = None
+
+    @model_validator(mode="after")
+    def _each_part_once(self) -> Self:
+        _named_once("a scenario's parts", [model.part for model in self.models])
+        return self
+
+
+class BenchmarkConditions(BaseModel):
+    """A benchmark's conditions: those a baseline may be tuned on, and those
+    held out, run once for a result. No condition is both."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    tuning: Annotated[tuple[Condition, ...], Field(min_length=1)]
+    held_out: Annotated[tuple[Condition, ...], Field(min_length=1)]
+
+    @model_validator(mode="after")
+    def _held_out_apart(self) -> Self:
+        _named_once("conditions", [*self.tuning, *self.held_out])
+        return self
+
+
+class CadenceBounds(BaseModel):
+    """The least and the most time a policy may leave between its decisions,
+    in seconds."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
+
+    least_s: PositiveFloat
+    most_s: PositiveFloat
+
+    @model_validator(mode="after")
+    def _a_range(self) -> Self:
+        if self.most_s < self.least_s:
+            raise ValueError("a cadence's bounds end below where they start")
+        return self
+
+    def holds(self, every_s: float) -> bool:
+        return self.least_s <= every_s <= self.most_s
+
+
+class BenchmarkEpisodes(BaseModel):
+    """A benchmark's episodes: their end and the warm-up their measures leave
+    out, in seconds from the run's start; the bounds of a policy's cadence;
+    the compute each decision is given, in seconds; and the information
+    budget every matched policy is given, which gives no truth."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
+
+    end_s: PositiveFloat
+    warm_up_s: NonNegativeFloat
+    cadence: CadenceBounds
+    compute_budget_s: PositiveFloat
+    budget: InformationBudget
+
+    @model_validator(mode="after")
+    def _measured_after_warm_up(self) -> Self:
+        if self.warm_up_s >= self.end_s:
+            raise ValueError("an episode's warm-up ends before the episode does")
+        if self.budget.gives_the_truth():
+            raise ValueError(
+                "the budget every matched policy is given gives no truth: an oracle's is"
+                " a reference's own"
+            )
+        return self
+
+
+class BenchmarkGoal(BaseModel):
+    """A goal of a benchmark's, as each policy's context gives it; and, for a
+    constraint, the tolerance an episode meets it within: how far outside
+    its bounds the quantity may go, integrated through its hours, in its
+    unit-hours, zero or more."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
+
+    goal: Goal
+    tolerance: NonNegativeFloat | None = None
+
+    @model_validator(mode="after")
+    def _tolerance_of_a_constraint(self) -> Self:
+        if (self.goal.sense == GoalSense.WITHIN) != (self.tolerance is not None):
+            raise ValueError(
+                f"goal {self.goal.goal_id!r} states a tolerance exactly when it is a constraint"
+            )
+        return self
+
+
+class PriceSource(BaseModel):
+    """Where a price, or a value it is worked out from, comes from: a
+    publication, a dataset or the benchmark's own statement, its address
+    where it has one, and the date its value is of."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    citation: Name
+    address: Name | None = None
+    date: date
+
+
+class PriceInput(BaseModel):
+    """A value a price is worked out from, such as a fuel's price, its
+    calorific value or a boiler's efficiency, with its unit and source."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
+
+    name: Name
+    value: FiniteFloat
+    unit: Name
+    source: PriceSource
+
+
+class Price(BaseModel):
+    """A price a priced score weighs a measure at: its value and unit, what
+    it is, its source and date, and the values it is worked out from. A
+    penalty's price is a convention the benchmark states, not a loss a
+    greenhouse measured, and says so."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
+
+    price_id: Identifier
+    value: NonNegativeFloat
+    unit: Name
+    description: Name
+    convention: bool = False
+    source: PriceSource
+    inputs: tuple[PriceInput, ...] = ()
+
+
+class BenchmarkMeasure(BaseModel):
+    """A measure a benchmark names, by name and version, and its role."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    measure: MeasureNamed
+    role: MeasureRole
+
+
+class BenchmarkReference(BaseModel):
+    """A reference run on a benchmark beside its matched policies and never
+    ranked with them: privileged or an oracle, and the departures it alone
+    may make from the benchmark, each none when it makes none: its own
+    scenario, such as the house with its controller's loops; its own
+    information budget, an oracle's, which gives the truth; and its own
+    compute budget."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
+
+    reference_id: Identifier
+    information: Information
+    description: Name
+    scenario: BenchmarkScenario | None = None
+    budget: InformationBudget | None = None
+    compute_budget_s: PositiveFloat | None = None
+
+    @model_validator(mode="after")
+    def _labelled_by_what_it_is_given(self) -> Self:
+        if self.information == Information.MATCHED:
+            raise ValueError(
+                f"reference {self.reference_id!r} is privileged or an oracle: a matched"
+                " policy is no reference"
+            )
+        oracle = self.budget is not None and self.budget.gives_the_truth()
+        if (self.information == Information.ORACLE) != oracle:
+            raise ValueError(
+                f"reference {self.reference_id!r} is an oracle exactly when its budget gives"
+                " the truth"
+            )
+        return self
+
+
+class Benchmark(BaseModel):
+    """A benchmark, as its file holds it: see the module."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
+
+    benchmark_version: Literal[1] = BENCHMARK_FILE_VERSION
+    name: MeasureName
+    version: PositiveInt
+    benchmark_class: BenchmarkClass
+    description: Name
+    scenario: BenchmarkScenario
+    conditions: BenchmarkConditions
+    episodes: BenchmarkEpisodes
+    principal: Principal
+    grants: Annotated[tuple[Grant, ...], Field(min_length=1)]
+    goals: tuple[BenchmarkGoal, ...] = ()
+    prices: tuple[Price, ...] = ()
+    measures: Annotated[tuple[BenchmarkMeasure, ...], Field(min_length=1)]
+    references: tuple[BenchmarkReference, ...] = ()
+
+    @model_validator(mode="after")
+    def _each_named_once(self) -> Self:
+        _named_once("goals", [goal.goal.goal_id for goal in self.goals])
+        _named_once("prices", [price.price_id for price in self.prices])
+        _named_once("measures", [measure.measure for measure in self.measures])
+        _named_once("references", [reference.reference_id for reference in self.references])
+        return self
+
+    @property
+    def digest(self) -> str:
+        """The SHA-256 of its JSON, every field written and keys sorted, as a
+        measure's definition is digested."""
+        return settings_sha256(self.model_dump(mode="json"))
+
+    @property
+    def named(self) -> BenchmarkNamed:
+        return BenchmarkNamed(name=self.name, version=self.version, digest=self.digest)
+
+    def context_goals(self) -> tuple[Goal, ...]:
+        """Its goals, as each policy's context gives them."""
+        return tuple(goal.goal for goal in self.goals)
+
+    def goal(self, goal_id: str) -> BenchmarkGoal | None:
+        return next((goal for goal in self.goals if goal.goal.goal_id == goal_id), None)
+
+    def price_values(self) -> dict[str, float]:
+        """Each price's value, by its id, as a priced score weighs at."""
+        return {price.price_id: price.value for price in self.prices}
+
+    def reference(self, reference_id: str) -> BenchmarkReference | None:
+        return next((ref for ref in self.references if ref.reference_id == reference_id), None)
+
+    def refusals(
+        self, definitions: Mapping[MeasureNamed, MeasureDefinition] | None = None
+    ) -> tuple[str, ...]:
+        """Why its file is not a benchmark's, against the measures'
+        definitions, the packaged ones by default: nothing when it is one.
+        Each measure it names is defined; its class's rule holds
+        (`refused_by_class`); a measure against a goal is scored against one
+        of its constraints; and a priced score weighs at its prices."""
+        if definitions is None:
+            definitions = {definition.named: definition for definition in packaged_measures()}
+        refusals = [
+            f"no measure {named.measure.name!r} at version {named.measure.version} is defined"
+            for named in self.measures
+            if named.measure not in definitions
+        ]
+        defined = [
+            (definitions[named.measure], named.role)
+            for named in self.measures
+            if named.measure in definitions
+        ]
+        refusals += refused_by_class(self.benchmark_class, defined)
+        prices = self.price_values()
+        for definition, _ in defined:
+            if definition.goal is not None:
+                goal = self.goal(definition.goal)
+                if goal is None or goal.goal.sense != GoalSense.WITHIN:
+                    refusals.append(
+                        f"{definition.name!r} is scored against constraint"
+                        f" {definition.goal!r}, which the benchmark does not state"
+                    )
+            if isinstance(definition.source, FromMeasures):
+                refusals += [
+                    f"{definition.name!r} weighs at price {term.price!r}, which the benchmark"
+                    " does not state"
+                    for term in definition.source.terms
+                    if term.price not in prices
+                ]
+        return tuple(refusals)
+
+
+def read_benchmark(text: str) -> Benchmark:
+    """A benchmark from its file's JSON."""
+    return Benchmark.model_validate_json(text)

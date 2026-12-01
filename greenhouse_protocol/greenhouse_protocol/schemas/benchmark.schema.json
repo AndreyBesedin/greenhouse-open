@@ -1,0 +1,1132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ActionKind": {
+      "enum": [
+        "set_level",
+        "set_target",
+        "water",
+        "harvest",
+        "lower",
+        "remove_leaf",
+        "inspect"
+      ],
+      "title": "ActionKind",
+      "type": "string"
+    },
+    "AssetKind": {
+      "enum": [
+        "prediction_model",
+        "calibration"
+      ],
+      "title": "AssetKind",
+      "type": "string"
+    },
+    "BenchmarkClass": {
+      "description": "What a benchmark compares. Crop and economic benchmarks wait for crop\nmodels validated (decision 0060) and measures that state their basis\n(decision 0062).",
+      "enum": [
+        "climate"
+      ],
+      "title": "BenchmarkClass",
+      "type": "string"
+    },
+    "BenchmarkConditions": {
+      "additionalProperties": false,
+      "description": "A benchmark's conditions: those a baseline may be tuned on, and those\nheld out, run once for a result. No condition is both.",
+      "properties": {
+        "tuning": {
+          "items": {
+            "$ref": "#/$defs/Condition"
+          },
+          "minItems": 1,
+          "title": "Tuning",
+          "type": "array"
+        },
+        "held_out": {
+          "items": {
+            "$ref": "#/$defs/Condition"
+          },
+          "minItems": 1,
+          "title": "Held Out",
+          "type": "array"
+        }
+      },
+      "required": [
+        "tuning",
+        "held_out"
+      ],
+      "title": "BenchmarkConditions",
+      "type": "object"
+    },
+    "BenchmarkEpisodes": {
+      "additionalProperties": false,
+      "description": "A benchmark's episodes: their end and the warm-up their measures leave\nout, in seconds from the run's start; the bounds of a policy's cadence;\nthe compute each decision is given, in seconds; and the information\nbudget every matched policy is given, which gives no truth.",
+      "properties": {
+        "end_s": {
+          "exclusiveMinimum": 0,
+          "title": "End S",
+          "type": "number"
+        },
+        "warm_up_s": {
+          "minimum": 0,
+          "title": "Warm Up S",
+          "type": "number"
+        },
+        "cadence": {
+          "$ref": "#/$defs/CadenceBounds"
+        },
+        "compute_budget_s": {
+          "exclusiveMinimum": 0,
+          "title": "Compute Budget S",
+          "type": "number"
+        },
+        "budget": {
+          "$ref": "#/$defs/InformationBudget"
+        }
+      },
+      "required": [
+        "end_s",
+        "warm_up_s",
+        "cadence",
+        "compute_budget_s",
+        "budget"
+      ],
+      "title": "BenchmarkEpisodes",
+      "type": "object"
+    },
+    "BenchmarkGoal": {
+      "additionalProperties": false,
+      "description": "A goal of a benchmark's, as each policy's context gives it; and, for a\nconstraint, the tolerance an episode meets it within: how far outside\nits bounds the quantity may go, integrated through its hours, in its\nunit-hours, zero or more.",
+      "properties": {
+        "goal": {
+          "$ref": "#/$defs/Goal"
+        },
+        "tolerance": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tolerance"
+        }
+      },
+      "required": [
+        "goal"
+      ],
+      "title": "BenchmarkGoal",
+      "type": "object"
+    },
+    "BenchmarkMeasure": {
+      "additionalProperties": false,
+      "description": "A measure a benchmark names, by name and version, and its role.",
+      "properties": {
+        "measure": {
+          "$ref": "#/$defs/MeasureNamed"
+        },
+        "role": {
+          "$ref": "#/$defs/MeasureRole"
+        }
+      },
+      "required": [
+        "measure",
+        "role"
+      ],
+      "title": "BenchmarkMeasure",
+      "type": "object"
+    },
+    "BenchmarkReference": {
+      "additionalProperties": false,
+      "description": "A reference run on a benchmark beside its matched policies and never\nranked with them: privileged or an oracle, and the departures it alone\nmay make from the benchmark, each none when it makes none: its own\nscenario, such as the house with its controller's loops; its own\ninformation budget, an oracle's, which gives the truth; and its own\ncompute budget.",
+      "properties": {
+        "reference_id": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "information": {
+          "$ref": "#/$defs/Information"
+        },
+        "description": {
+          "$ref": "#/$defs/Name"
+        },
+        "scenario": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BenchmarkScenario"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "budget": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InformationBudget"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "compute_budget_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Compute Budget S"
+        }
+      },
+      "required": [
+        "reference_id",
+        "information",
+        "description"
+      ],
+      "title": "BenchmarkReference",
+      "type": "object"
+    },
+    "BenchmarkScenario": {
+      "additionalProperties": false,
+      "description": "The scenario a benchmark's episodes run: its id and layout, each\nmodel it runs, by part, name and version, with the parameter set it\nruns with where it names one, and its file's SHA-256 when it is not\npackaged with the simulator.",
+      "properties": {
+        "scenario_id": {
+          "$ref": "#/$defs/Name"
+        },
+        "layout": {
+          "$ref": "#/$defs/Name"
+        },
+        "models": {
+          "items": {
+            "$ref": "#/$defs/ModelRan"
+          },
+          "minItems": 1,
+          "title": "Models",
+          "type": "array"
+        },
+        "file_sha256": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "scenario_id",
+        "layout",
+        "models"
+      ],
+      "title": "BenchmarkScenario",
+      "type": "object"
+    },
+    "CadenceBounds": {
+      "additionalProperties": false,
+      "description": "The least and the most time a policy may leave between its decisions,\nin seconds.",
+      "properties": {
+        "least_s": {
+          "exclusiveMinimum": 0,
+          "title": "Least S",
+          "type": "number"
+        },
+        "most_s": {
+          "exclusiveMinimum": 0,
+          "title": "Most S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "least_s",
+        "most_s"
+      ],
+      "title": "CadenceBounds",
+      "type": "object"
+    },
+    "Condition": {
+      "additionalProperties": false,
+      "description": "What a run is made of besides its scenario: its seed, its weather by\nname, and how many whole days it lasts, each its scenario's own when\nnone.",
+      "properties": {
+        "seed": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seed"
+        },
+        "weather": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Name"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "duration_days": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration Days"
+        }
+      },
+      "title": "Condition",
+      "type": "object"
+    },
+    "DailyHours": {
+      "additionalProperties": false,
+      "description": "The hours of each of a run's days that a goal holds in: from `from_s`\nto `to_s`, times of the run's day. A window whose end comes before its\nstart runs past midnight, as a night from 19 h to 7 h does.",
+      "properties": {
+        "from_s": {
+          "$ref": "#/$defs/TimeOfDay"
+        },
+        "to_s": {
+          "$ref": "#/$defs/TimeOfDay"
+        }
+      },
+      "required": [
+        "from_s",
+        "to_s"
+      ],
+      "title": "DailyHours",
+      "type": "object"
+    },
+    "ForecastProvider": {
+      "additionalProperties": false,
+      "properties": {
+        "provider_id": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "version": {
+          "$ref": "#/$defs/Name"
+        },
+        "basis": {
+          "$ref": "#/$defs/InformationBasis"
+        },
+        "quantities": {
+          "items": {
+            "$ref": "#/$defs/ObservationType"
+          },
+          "minItems": 1,
+          "title": "Quantities",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "issued_every_s": {
+          "exclusiveMinimum": 0,
+          "title": "Issued Every S",
+          "type": "number"
+        },
+        "horizon_s": {
+          "exclusiveMinimum": 0,
+          "title": "Horizon S",
+          "type": "number"
+        },
+        "uncertainty": {
+          "$ref": "#/$defs/ForecastUncertainty"
+        }
+      },
+      "required": [
+        "provider_id",
+        "version",
+        "basis",
+        "quantities",
+        "issued_every_s",
+        "horizon_s",
+        "uncertainty"
+      ],
+      "title": "ForecastProvider",
+      "type": "object"
+    },
+    "ForecastUncertainty": {
+      "description": "How a provider's forecasts state their uncertainty.",
+      "enum": [
+        "none",
+        "standard_deviation"
+      ],
+      "title": "ForecastUncertainty",
+      "type": "string"
+    },
+    "Goal": {
+      "additionalProperties": false,
+      "description": "An experiment's objective or constraint: what is measured, in which\nunit, and which way, or within which bounds; and the hours of the day it\nholds in, none for all day, so that a band by day and another by night\nare two goals, each with its hours.",
+      "properties": {
+        "goal_id": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "description": {
+          "$ref": "#/$defs/Name"
+        },
+        "unit": {
+          "$ref": "#/$defs/Name"
+        },
+        "sense": {
+          "$ref": "#/$defs/GoalSense"
+        },
+        "low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Low"
+        },
+        "high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "High"
+        },
+        "hours": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DailyHours"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "goal_id",
+        "description",
+        "unit",
+        "sense"
+      ],
+      "title": "Goal",
+      "type": "object"
+    },
+    "GoalSense": {
+      "enum": [
+        "minimise",
+        "maximise",
+        "within"
+      ],
+      "title": "GoalSense",
+      "type": "string"
+    },
+    "Grant": {
+      "additionalProperties": false,
+      "properties": {
+        "kinds": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ActionKind"
+          },
+          "title": "Kinds",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "targets": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TargetSelector"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "on_behalf_of": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Principal"
+          },
+          "title": "On Behalf Of",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "manage_plans": {
+          "default": false,
+          "title": "Manage Plans",
+          "type": "boolean"
+        }
+      },
+      "title": "Grant",
+      "type": "object"
+    },
+    "Identifier": {
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_.-]+$",
+      "type": "string"
+    },
+    "Information": {
+      "description": "What a policy is given to decide with, against what every matched\npolicy is (decisions 0061 and 0081).",
+      "enum": [
+        "matched",
+        "privileged",
+        "oracle"
+      ],
+      "title": "Information",
+      "type": "string"
+    },
+    "InformationBasis": {
+      "description": "What a forecast or an asset is made from.",
+      "enum": [
+        "observed",
+        "external",
+        "privileged"
+      ],
+      "title": "InformationBasis",
+      "type": "string"
+    },
+    "InformationBudget": {
+      "additionalProperties": false,
+      "description": "An episode's budget: see the module.",
+      "else": {
+        "properties": {
+          "oracle": {
+            "const": false
+          }
+        }
+      },
+      "if": {
+        "anyOf": [
+          {
+            "properties": {
+              "full_state": {
+                "const": true
+              }
+            },
+            "required": [
+              "full_state"
+            ]
+          },
+          {
+            "properties": {
+              "forecasts": {
+                "contains": {
+                  "properties": {
+                    "basis": {
+                      "const": "privileged"
+                    }
+                  },
+                  "required": [
+                    "basis"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "forecasts"
+            ]
+          },
+          {
+            "properties": {
+              "assets": {
+                "contains": {
+                  "properties": {
+                    "basis": {
+                      "const": "privileged"
+                    }
+                  },
+                  "required": [
+                    "basis"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "assets"
+            ]
+          }
+        ]
+      },
+      "properties": {
+        "budget_id": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "forecasts": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ForecastProvider"
+          },
+          "title": "Forecasts",
+          "type": "array"
+        },
+        "assets": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PredictionAsset"
+          },
+          "title": "Assets",
+          "type": "array"
+        },
+        "full_state": {
+          "default": false,
+          "title": "Full State",
+          "type": "boolean"
+        },
+        "oracle": {
+          "default": false,
+          "title": "Oracle",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "budget_id"
+      ],
+      "then": {
+        "properties": {
+          "oracle": {
+            "const": true
+          }
+        },
+        "required": [
+          "oracle"
+        ]
+      },
+      "title": "InformationBudget",
+      "type": "object"
+    },
+    "MeasureName": {
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "type": "string"
+    },
+    "MeasureNamed": {
+      "additionalProperties": false,
+      "description": "A measure as another names it: its name and version.",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/MeasureName"
+        },
+        "version": {
+          "exclusiveMinimum": 0,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "title": "MeasureNamed",
+      "type": "object"
+    },
+    "MeasureRole": {
+      "enum": [
+        "compared",
+        "reported"
+      ],
+      "title": "MeasureRole",
+      "type": "string"
+    },
+    "ModelRan": {
+      "additionalProperties": false,
+      "description": "A part of the run, the model it ran and that model's version, and the\nparameter set it ran with: none for a model that names none, as in every\nrecord written before sets were named.",
+      "properties": {
+        "part": {
+          "$ref": "#/$defs/Name"
+        },
+        "model": {
+          "$ref": "#/$defs/Name"
+        },
+        "version": {
+          "exclusiveMinimum": 0,
+          "title": "Version",
+          "type": "integer"
+        },
+        "parameter_set": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ParameterSetRan"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "part",
+        "model",
+        "version"
+      ],
+      "title": "ModelRan",
+      "type": "object"
+    },
+    "Name": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "ObservationType": {
+      "description": "What an Observation measures. The value doubles as the unit-bearing\nfield name on the reconstructed state models (EnvironmentState,\nGreenhouseEnvironmentState), so a new greenhouse-level type is one enum\nmember plus one optional field, no mapping table.\n\nPlant-level readings come from a sensor or vision pass on one plant;\ngreenhouse-level readings (plant_id None) describe the compartment's\nclimate, its control state, or a manual sample across plants. Recorded\nsetpoints are observations of what the controller was asked to do, not\nevents: they are continuous 5-minute state, not discrete interventions.",
+      "enum": [
+        "soil_moisture_pct",
+        "visible_fruit_count",
+        "ripe_fruit_count",
+        "estimated_ripe_mass_g",
+        "visible_height_cm",
+        "plant_height_cm",
+        "leaf_count",
+        "leaf_length_cm",
+        "leaf_width_cm",
+        "truss_count",
+        "open_flower_count",
+        "green_fruit_count",
+        "coloured_fruit_count",
+        "air_temperature_c",
+        "relative_humidity_pct",
+        "humidity_deficit_g_m3",
+        "co2_ppm",
+        "par_umol_m2_s",
+        "air_speed_m_s",
+        "heating_pipe_temperature_c",
+        "energy_screen_position_pct",
+        "blackout_screen_position_pct",
+        "window_position_lee_pct",
+        "window_position_wind_pct",
+        "lamps_activation_pct",
+        "heating_temperature_setpoint_c",
+        "ventilation_temperature_setpoint_c",
+        "co2_setpoint_ppm",
+        "humidity_deficit_setpoint_g_m3",
+        "lamps_activation_setpoint_pct",
+        "energy_screen_setpoint_pct",
+        "blackout_screen_setpoint_pct",
+        "irrigation_interval_setpoint_min",
+        "minimum_pipe_temperature_setpoint_c",
+        "minimum_window_position_lee_setpoint_pct",
+        "heating_temperature_effective_c",
+        "ventilation_temperature_lee_effective_c",
+        "ventilation_temperature_wind_effective_c",
+        "co2_effective_ppm",
+        "humidity_deficit_effective_g_m3",
+        "energy_screen_effective_pct",
+        "blackout_screen_effective_pct",
+        "irrigation_interval_effective_min",
+        "minimum_pipe_temperature_effective_c",
+        "minimum_window_position_lee_effective_pct",
+        "co2_dosing_on",
+        "co2_dosing_minutes_since_reset",
+        "heating_energy_increment_mj_m2",
+        "lighting_electricity_increment_kwh_m2",
+        "co2_dosed_increment_kg_m2",
+        "heating_cost_increment_eur_m2",
+        "lighting_cost_increment_eur_m2",
+        "co2_cost_increment_eur_m2",
+        "fixed_cost_increment_eur_m2",
+        "irrigation_flow_duration_min",
+        "drain_water_volume_l_m2",
+        "drain_ec_ds_m",
+        "drain_ph",
+        "sampled_fruit_count_per_plant",
+        "sampled_fruit_fresh_weight_g_per_plant",
+        "plant_density_per_m2",
+        "leaf_area_index",
+        "above_ground_dry_weight_g_m2",
+        "fruit_dry_weight_g_m2",
+        "mature_fruit_dry_weight_g_m2",
+        "outside_air_temperature_c",
+        "outside_relative_humidity_pct",
+        "outside_humidity_deficit_g_m3",
+        "outside_absolute_humidity_g_m3",
+        "outside_global_radiation_w_m2",
+        "outside_radiation_sum_j_cm2",
+        "outside_wind_speed_m_s",
+        "outside_wind_direction_deg",
+        "outside_barometric_pressure_hpa",
+        "outside_cloud_cover_pct",
+        "outside_rain",
+        "outside_par_umol_m2_s",
+        "outside_heat_emission_w_m2",
+        "outside_co2_ppm",
+        "outside_downward_longwave_w_m2",
+        "outside_sky_temperature_c",
+        "outside_diffuse_radiation_w_m2",
+        "forecast_radiation_sum_today_j_cm2"
+      ],
+      "title": "ObservationType",
+      "type": "string"
+    },
+    "ParameterSetRan": {
+      "additionalProperties": false,
+      "description": "The parameter set a model ran with: its name, version and digest, and\nthe version of the model it was made for, which may be another than the\none run.",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/Name"
+        },
+        "version": {
+          "exclusiveMinimum": 0,
+          "title": "Version",
+          "type": "integer"
+        },
+        "digest": {
+          "$ref": "#/$defs/Name"
+        },
+        "made_for": {
+          "exclusiveMinimum": 0,
+          "title": "Made For",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "digest",
+        "made_for"
+      ],
+      "title": "ParameterSetRan",
+      "type": "object"
+    },
+    "PredictionAsset": {
+      "additionalProperties": false,
+      "description": "A prediction model or a calibration a policy is given: named,\nversioned, and pinned by its bytes' digest.",
+      "properties": {
+        "asset_id": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "kind": {
+          "$ref": "#/$defs/AssetKind"
+        },
+        "version": {
+          "$ref": "#/$defs/Name"
+        },
+        "sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "basis": {
+          "$ref": "#/$defs/InformationBasis"
+        }
+      },
+      "required": [
+        "asset_id",
+        "kind",
+        "version",
+        "sha256",
+        "basis"
+      ],
+      "title": "PredictionAsset",
+      "type": "object"
+    },
+    "Price": {
+      "additionalProperties": false,
+      "description": "A price a priced score weighs a measure at: its value and unit, what\nit is, its source and date, and the values it is worked out from. A\npenalty's price is a convention the benchmark states, not a loss a\ngreenhouse measured, and says so.",
+      "properties": {
+        "price_id": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "value": {
+          "minimum": 0,
+          "title": "Value",
+          "type": "number"
+        },
+        "unit": {
+          "$ref": "#/$defs/Name"
+        },
+        "description": {
+          "$ref": "#/$defs/Name"
+        },
+        "convention": {
+          "default": false,
+          "title": "Convention",
+          "type": "boolean"
+        },
+        "source": {
+          "$ref": "#/$defs/PriceSource"
+        },
+        "inputs": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PriceInput"
+          },
+          "title": "Inputs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "price_id",
+        "value",
+        "unit",
+        "description",
+        "source"
+      ],
+      "title": "Price",
+      "type": "object"
+    },
+    "PriceInput": {
+      "additionalProperties": false,
+      "description": "A value a price is worked out from, such as a fuel's price, its\ncalorific value or a boiler's efficiency, with its unit and source.",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/Name"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "unit": {
+          "$ref": "#/$defs/Name"
+        },
+        "source": {
+          "$ref": "#/$defs/PriceSource"
+        }
+      },
+      "required": [
+        "name",
+        "value",
+        "unit",
+        "source"
+      ],
+      "title": "PriceInput",
+      "type": "object"
+    },
+    "PriceSource": {
+      "additionalProperties": false,
+      "description": "Where a price, or a value it is worked out from, comes from: a\npublication, a dataset or the benchmark's own statement, its address\nwhere it has one, and the date its value is of.",
+      "properties": {
+        "citation": {
+          "$ref": "#/$defs/Name"
+        },
+        "address": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Name"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "date": {
+          "format": "date",
+          "title": "Date",
+          "type": "string"
+        }
+      },
+      "required": [
+        "citation",
+        "date"
+      ],
+      "title": "PriceSource",
+      "type": "object"
+    },
+    "Principal": {
+      "additionalProperties": false,
+      "description": "Who asks for an action, by identity: a person, a control policy, a\nschedule, a scenario's own plan, a platform.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/PrincipalKind"
+        },
+        "id": {
+          "$ref": "#/$defs/Name"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "Principal",
+      "type": "object"
+    },
+    "PrincipalKind": {
+      "enum": [
+        "person",
+        "policy",
+        "schedule",
+        "scenario",
+        "platform"
+      ],
+      "title": "PrincipalKind",
+      "type": "string"
+    },
+    "Sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "TargetSelector": {
+      "additionalProperties": false,
+      "description": "The targets a grant is limited to, by kind of target: an action's\ndevices must all be among `devices`, its plants among `plants`, its\ncontroller targets among `targets`. A kind left None is not limited.",
+      "properties": {
+        "devices": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Devices"
+        },
+        "plants": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Plants"
+        },
+        "targets": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Targets"
+        }
+      },
+      "title": "TargetSelector",
+      "type": "object"
+    },
+    "TimeOfDay": {
+      "exclusiveMaximum": 86400.0,
+      "minimum": 0.0,
+      "type": "number"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A benchmark, as its file holds it: see the module.",
+  "properties": {
+    "benchmark_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Benchmark Version",
+      "type": "integer"
+    },
+    "name": {
+      "$ref": "#/$defs/MeasureName"
+    },
+    "version": {
+      "exclusiveMinimum": 0,
+      "title": "Version",
+      "type": "integer"
+    },
+    "benchmark_class": {
+      "$ref": "#/$defs/BenchmarkClass"
+    },
+    "description": {
+      "$ref": "#/$defs/Name"
+    },
+    "scenario": {
+      "$ref": "#/$defs/BenchmarkScenario"
+    },
+    "conditions": {
+      "$ref": "#/$defs/BenchmarkConditions"
+    },
+    "episodes": {
+      "$ref": "#/$defs/BenchmarkEpisodes"
+    },
+    "principal": {
+      "$ref": "#/$defs/Principal"
+    },
+    "grants": {
+      "items": {
+        "$ref": "#/$defs/Grant"
+      },
+      "minItems": 1,
+      "title": "Grants",
+      "type": "array"
+    },
+    "goals": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/BenchmarkGoal"
+      },
+      "title": "Goals",
+      "type": "array"
+    },
+    "prices": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Price"
+      },
+      "title": "Prices",
+      "type": "array"
+    },
+    "measures": {
+      "items": {
+        "$ref": "#/$defs/BenchmarkMeasure"
+      },
+      "minItems": 1,
+      "title": "Measures",
+      "type": "array"
+    },
+    "references": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/BenchmarkReference"
+      },
+      "title": "References",
+      "type": "array"
+    }
+  },
+  "required": [
+    "name",
+    "version",
+    "benchmark_class",
+    "description",
+    "scenario",
+    "conditions",
+    "episodes",
+    "principal",
+    "grants",
+    "measures"
+  ],
+  "title": "Benchmark",
+  "type": "object"
+}
