@@ -74,12 +74,22 @@ from pydantic import (
 
 from greenhouse_sim.benchmarks import benchmark_named
 from greenhouse_sim.domain.parts import Part
+
+# The directory's names, still given here as they were before they moved.
 from greenhouse_sim.evaluation.experiment_directory import (
-    DELIVERIES,
-    DIGEST_FILE,
-    EPISODES,
-    EXPERIMENT_FILE,
-    SCORES,
+    DELIVERIES as DELIVERIES,
+)
+from greenhouse_sim.evaluation.experiment_directory import (
+    DIGEST_FILE as DIGEST_FILE,
+)
+from greenhouse_sim.evaluation.experiment_directory import (
+    EPISODES as EPISODES,
+)
+from greenhouse_sim.evaluation.experiment_directory import (
+    EXPERIMENT_FILE as EXPERIMENT_FILE,
+)
+from greenhouse_sim.evaluation.experiment_directory import (
+    SCORES as SCORES,
 )
 from greenhouse_sim.evaluation.scoring import score_episode
 from greenhouse_sim.experiment import (
