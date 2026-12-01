@@ -27,7 +27,7 @@ from greenhouse_protocol.benchmark import (
     packaged_measure,
     scored,
 )
-from greenhouse_protocol.budget import OBSERVATIONS_ONLY
+from greenhouse_protocol.budget import OBSERVATIONS_ONLY, InformationBudget
 from greenhouse_protocol.contracts.policy import PolicyIdentity
 from greenhouse_protocol.measuring import priced_value
 from greenhouse_protocol.plan import Principal, PrincipalKind
@@ -667,6 +667,53 @@ def test_directories_that_disagree_are_refused(
 
     with pytest.raises(ValueError, match=says):
         _report(made, loops_dir, **given)
+
+
+def _rewrite(path: Path, change: Callable[[dict[str, Any]], None]) -> None:
+    written = json.loads(path.read_text())
+    change(written)
+    path.write_text(json.dumps(written))
+
+
+def test_a_policy_given_more_than_its_budget_is_refused(tmp_path: Path) -> None:
+    """A directory written before experiments named a benchmark, one of its
+    policies given the full state: refused, not reported as matched."""
+    matched = write_experiment(tmp_path / "portfolio", portfolio, on=None)
+    truth = InformationBudget(budget_id="full_state", full_state=True, oracle=True)
+
+    def given_the_truth(record: dict[str, Any]) -> None:
+        record["policy"]["budget"] = truth.model_dump(mode="json")
+
+    _rewrite(matched / "episodes" / "5.json", given_the_truth)
+    with pytest.raises(ValueError, match="episode 5 is given information budget 'full_state'"):
+        _report(matched)
+
+
+def test_records_of_other_conditions_than_their_files_are_refused(tmp_path: Path) -> None:
+    """The experiment's file with its conditions reordered after its
+    episodes ran: each record is refused as another condition's."""
+    matched = write_experiment(tmp_path / "portfolio", portfolio)
+
+    def reordered(experiment: dict[str, Any]) -> None:
+        experiment["conditions"] = experiment["conditions"][::-1]
+
+    _rewrite(matched / "experiment.json", reordered)
+    with pytest.raises(ValueError, match="episode 0's record is not that of its place"):
+        _report(matched)
+
+
+def test_a_reference_labelled_as_a_matched_policy_is_refused(tmp_path: Path) -> None:
+    """A benchmark whose reference's id is `P0`, the matched experiment's
+    first policy's label: refused, not one policy's values put for the
+    other's."""
+    stated = BENCHMARK.model_dump(mode="json")
+    stated["references"][0]["reference_id"] = "P0"
+    benchmark = Benchmark.model_validate(stated)
+    matched = write_experiment(tmp_path / "portfolio", portfolio, on=None)
+    loops_dir = write_loops(tmp_path / "loops", on=None)
+
+    with pytest.raises(ValueError, match="two policies are labelled 'P0'"):
+        _report(matched, loops_dir, benchmark=benchmark, references={loops_dir: "P0"})
 
 
 def test_a_references_policies_are_each_labelled_by_their_place(tmp_path: Path) -> None:

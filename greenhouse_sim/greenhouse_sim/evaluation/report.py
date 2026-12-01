@@ -416,7 +416,8 @@ class _Policy:
 def read_directory(path: Path) -> _Directory:
     """An experiment's directory: its file, and each episode's record and
     scores, in the file's order. Refused when one is missing, when a record
-    is not that of its place, or its scores are not of its record."""
+    is not that of its place, its condition and policy entry the file's
+    there, or its scores are not of its record."""
     given = (path / EXPERIMENT_FILE).read_bytes()
     experiment = ExperimentFile.model_validate_json(given)
     episodes = []
@@ -426,7 +427,13 @@ def read_directory(path: Path) -> _Directory:
         )
         scores = EpisodeScores.model_validate_json((path / SCORES / f"{number}.json").read_bytes())
         made = record.policy.made
-        if record.place != place or made is None or made.entry != entry:
+        condition = experiment.conditions[place.condition]
+        if (
+            record.place != place
+            or record.run.condition != condition
+            or made is None
+            or made.entry != entry
+        ):
             raise ValueError(f"{path}: episode {number}'s record is not that of its place")
         if scores.record_digest != record.digest:
             raise ValueError(f"{path}: episode {number}'s scores are another record's")
@@ -469,6 +476,9 @@ def benchmark_report(
     if not 0 <= comparator < len(matched[0].experiment.policies):
         raise ValueError(f"the matched experiment has no policy {comparator}")
     policies = [policy for d in read for policy in _policies(d)]
+    labels = [policy.label for policy in policies]
+    if repeated := sorted({label for label in labels if labels.count(label) > 1}):
+        raise ValueError(f"two policies are labelled {repeated[0]!r}: a reference takes its id")
     compared = next(policy for policy in policies if policy.label == f"P{comparator}")
     drawn = bootstrap or Bootstrap()
     measures = tuple(
@@ -521,7 +531,8 @@ def _check(
     benchmark: Benchmark, read: Sequence[_Directory], conditions: Sequence[Condition]
 ) -> None:
     """One experiment for each reference, each its own id; all on the same
-    conditions, each on its scenario and to the benchmark's end; their files
+    conditions, each on its scenario, to the benchmark's end and with its
+    information budget, a reference's own where it states one; their files
     and scores naming the benchmark, or none."""
     for kind, names in (
         ("reference", [d.reference.reference_id for d in read if d.reference is not None]),
@@ -545,6 +556,9 @@ def _check(
         scenario = benchmark.scenario
         if d.reference is not None and d.reference.scenario is not None:
             scenario = d.reference.scenario
+        budget = benchmark.episodes.budget
+        if d.reference is not None and d.reference.budget is not None:
+            budget = d.reference.budget
         for episode in d.episodes:
             run = episode.record.run
             if (run.scenario_id, run.layout) != (scenario.scenario_id, scenario.layout):
@@ -557,6 +571,14 @@ def _check(
                 raise ValueError(
                     f"experiment {d.experiment_id!r}'s episodes end at {run.episode_end_s} s,"
                     f" not the benchmark's {benchmark.episodes.end_s} s"
+                )
+            # A policy given more than its place's budget is no longer
+            # matched, nor the reference it is said to be.
+            given = episode.record.policy.budget
+            if given != budget:
+                raise ValueError(
+                    f"experiment {d.experiment_id!r}'s episode {episode.number} is given"
+                    f" information budget {given.budget_id!r}, not {budget.budget_id!r}"
                 )
 
 
