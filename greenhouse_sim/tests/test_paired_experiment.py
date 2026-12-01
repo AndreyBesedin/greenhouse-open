@@ -1,30 +1,44 @@
 """An experiment of paired episodes (P23.3): every policy at each of its
 seeds on every condition, in the file's order, each episode's record written
 with its place, deliveries kept on request, and a record checked by running
-its episode again."""
+its episode again; its episodes run at once in workers' processes, their
+records and scores those of one job, and the first to fail stopping them."""
 
 import hashlib
 import json
+import re
+import sys
 from collections.abc import Iterator
-from datetime import datetime
+from concurrent import futures
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 import pytest
-from greenhouse_protocol.actions import ActionKind, SetLevel
+from greenhouse_protocol.actions import ActionKind
 from greenhouse_protocol.authorisation import AuthorisationConfig, AuthorisationGroup, Grant
-from greenhouse_protocol.budget import InformationBudget
-from greenhouse_protocol.context import CapabilityContext
-from greenhouse_protocol.contracts.policy import Decision, Delivery, PolicyIdentity, Revise
+from greenhouse_protocol.benchmark import FromRecord, RecordField, packaged_measures
+from greenhouse_protocol.contracts.policy import Delivery
 from greenhouse_protocol.experiment import EpisodeRecord, delivered, settings_sha256
-from greenhouse_protocol.plan import Asap, PlannedAction, Principal, PrincipalKind
-from pydantic import JsonValue, ValidationError
+from greenhouse_protocol.plan import Principal, PrincipalKind
+from pydantic import ValidationError
 
 from greenhouse_sim.experiment.__main__ import main
-from greenhouse_sim.experiment.paired import Experiment, check_record, run_experiment
+from greenhouse_sim.experiment.paired import (
+    EpisodeFailed,
+    Experiment,
+    check_record,
+    run_experiment,
+)
+from greenhouse_sim.scenarios import SCENARIO_REGISTRY
+from greenhouse_sim.services.run_store import FolderStore
 from greenhouse_sim.services.simulator import Simulator
 from greenhouse_sim.units import HOUR_S
 
+# A worker's process starts from nothing and imports a policy's factory by
+# its name.
+sys.path.insert(0, str(Path(__file__).parent))
+
+DOORS: Final = "experiment_support:Doors"
 POLICY: Final = Principal(kind=PrincipalKind.POLICY, id="doors")
 AUTHORISATION: Final = AuthorisationConfig(
     version=1,
@@ -45,37 +59,18 @@ EXPERIMENT: Final = {
     "end_s": 3 * HOUR_S,
     "conditions": [{}, {"seed": 7, "weather": "cold_spring_day", "duration_days": 1}],
     "policies": [
-        {"factory": f"{__name__}:Doors", "settings": {"level": 0.5}, "seeds": [1, 2]},
-        {"factory": f"{__name__}:Doors", "settings": {"level": 0.25}},
+        {"factory": DOORS, "settings": {"level": 0.5}, "seeds": [1, 2]},
+        {"factory": DOORS, "settings": {"level": 0.25}},
     ],
     "keep_deliveries": [1],
 }
-
-
-class Doors:
-    """Its first door to its level, and its seed's share of what is left,
-    at each decision."""
-
-    identity: Final = PolicyIdentity(name="doors", version="1")
-    decide_every_s: Final = HOUR_S
-
-    def __init__(self, settings: dict[str, JsonValue], seed: int | None) -> None:
-        level = settings["level"]
-        assert isinstance(level, float)
-        self._level = level + (1.0 - level) * (seed or 0) / 10
-
-    def start(self, context: CapabilityContext, budget: InformationBudget) -> None:
-        self._door = min(device.device_id for device in context.devices)
-        self._principal = context.principal
-
-    def decide(self, at: datetime, delivered: Delivery) -> Decision:
-        action = SetLevel(device_id=self._door, level=self._level)
-        planned = PlannedAction(
-            action_id=f"door_{at:%H}", action=action, timing=Asap(), proposed_by=self._principal
-        )
-        return Revise(actions=(planned,))
-
-    def stop(self) -> None: ...
+# The measures made of the decisions' times on the runner's timer, which no
+# two runs of an episode share.
+TIMED: Final = frozenset(
+    measure.name
+    for measure in packaged_measures()
+    if isinstance(measure.source, FromRecord) and measure.source.field == RecordField.DECISION_TIME
+)
 
 
 @pytest.fixture(scope="module")
@@ -85,9 +80,17 @@ def simulator() -> Iterator[Simulator]:
 
 
 @pytest.fixture(scope="module")
-def results(simulator: Simulator, tmp_path_factory: pytest.TempPathFactory) -> Path:
+def told_on_one_job() -> list[str]:
+    """What the runner said of `results`' episodes."""
+    return []
+
+
+@pytest.fixture(scope="module")
+def results(
+    simulator: Simulator, tmp_path_factory: pytest.TempPathFactory, told_on_one_job: list[str]
+) -> Path:
     out = tmp_path_factory.mktemp("results")
-    run_experiment(simulator, json.dumps(EXPERIMENT).encode(), out, said=lambda _: None)
+    run_experiment(simulator, json.dumps(EXPERIMENT).encode(), out, said=told_on_one_job.append)
     return out
 
 
@@ -162,10 +165,14 @@ def test_the_commands_run_an_experiment_and_check_its_records(
     experiment = tmp_path / "experiment.json"
     experiment.write_text(json.dumps({**EXPERIMENT, "conditions": [{}], "keep_deliveries": []}))
 
-    ran = main(
-        ["--authorisation", str(granted), "run", str(experiment), "--out", str(tmp_path / "out")]
-    )
-    assert ran == 0 and "episode 2: condition 0, policy 1, seed None" in capsys.readouterr().out
+    run = ["--authorisation", str(granted), "run", str(experiment), "--out", str(tmp_path / "out")]
+
+    assert main([*run, "--jobs", "0"]) == 1
+    assert "refused: an experiment runs its episodes on one job or more" in capsys.readouterr().err
+    # Its workers are given the grant: its doors open as on one job.
+    assert main([*run, "--jobs", "2"]) == 0
+    assert "episode 2: condition 0, policy 1, seed None" in capsys.readouterr().out
+    assert _record(tmp_path / "out", 2).digest == _record(results, 2).digest
     assert main(["--authorisation", str(granted), "check", str(record)]) == 0
     assert "the same digest" in capsys.readouterr().out
     # A record whose settings were changed by hand is not one: it says why.
@@ -180,7 +187,7 @@ def test_the_commands_run_an_experiment_and_check_its_records(
     ("changed", "says"),
     [
         ({"keep_deliveries": [6]}, "has no episode 6"),
-        ({"policies": [{"factory": f"{__name__}:Doors", "seeds": [1, 1]}]}, "each its own"),
+        ({"policies": [{"factory": DOORS, "seeds": [1, 1]}]}, "each its own"),
         ({"conditions": []}, "at least 1"),
     ],
 )
@@ -201,3 +208,129 @@ def test_nothing_is_written_for_a_condition_shorter_than_the_experiment(
     (tmp_path / "full" / "kept").write_text("")
     with pytest.raises(ValueError, match="holds files already"):
         run_experiment(simulator, json.dumps(EXPERIMENT).encode(), tmp_path / "full")
+
+
+def _untimed_record(path: Path) -> str:
+    """A record's file, its decisions' times on the runner's timer struck out."""
+    return re.sub(r'"took_s": [^,\n]+', '"took_s": null', path.read_text())
+
+
+def _untimed_scores(path: Path) -> dict[str, Any]:
+    """An episode's scores, those made of its decisions' times struck out."""
+    scores: dict[str, Any] = json.loads(path.read_text())
+    for scored in scores["measures"]:
+        if scored["name"] in TIMED:
+            scored["value"] = None
+    return scores
+
+
+def test_on_two_jobs_each_episode_is_written_as_on_one(
+    simulator: Simulator, results: Path, told_on_one_job: list[str], tmp_path: Path
+) -> None:
+    told: list[str] = []
+    out = tmp_path / "on_two"
+
+    ran = run_experiment(
+        simulator, (results / "experiment.json").read_bytes(), out, said=told.append, jobs=2
+    )
+
+    # Its records given in the file's order, each said as it ended.
+    assert [record.digest for record in ran] == [_record(results, n).digest for n in range(6)]
+    assert sorted(told) == sorted(told_on_one_job)
+    assert TIMED == {"decision-time-median", "decision-time-largest"}
+    for number in range(6):
+        episode, scores = f"episodes/{number}.json", f"scores/{number}.json"
+        assert _untimed_record(out / episode) == _untimed_record(results / episode)
+        assert _untimed_scores(out / scores) == _untimed_scores(results / scores)
+    for written in ("experiment.json", "experiment.sha256", "deliveries/1.jsonl"):
+        assert (out / written).read_bytes() == (results / written).read_bytes()
+    assert {path.relative_to(out) for path in out.rglob("*")} == {
+        path.relative_to(results) for path in results.rglob("*")
+    }
+
+
+def test_an_episode_failing_in_its_worker_stops_the_experiment_naming_it(
+    simulator: Simulator, tmp_path: Path
+) -> None:
+    # Episode 0's factory is nowhere. Episode 1, beside it, starts once the
+    # runner has said so; 2 and 3 would follow, on the other condition.
+    told_file = tmp_path / "told"
+    failing = {
+        **EXPERIMENT,
+        "policies": [
+            {"factory": "experiment_support:Nowhere"},
+            {
+                "factory": "experiment_support:DoorsOnceTold",
+                "settings": {"level": 0.5, "told": str(told_file)},
+            },
+        ],
+    }
+    told: list[str] = []
+
+    def said(line: str) -> None:
+        told.append(line)
+        told_file.touch()
+
+    with pytest.raises(EpisodeFailed) as failed:
+        run_experiment(simulator, json.dumps(failing).encode(), tmp_path / "out", said=said, jobs=2)
+
+    assert failed.value.number == 0
+    assert str(failed.value).startswith(
+        "episode 0: condition 0, policy 0, seed None: failed: ValueError: there is no policy"
+        " factory experiment_support:Nowhere"
+    )
+    # Its cause is the worker's traceback.
+    assert "there is no policy factory" in str(failed.value.__cause__)
+    assert [line.partition(":")[0] for line in told] == ["episode 0", "episode 1"]
+    # The episode running ended and was written; no other started.
+    for folder, written in (
+        ("episodes", "1.json"),
+        ("scores", "1.json"),
+        ("deliveries", "1.jsonl"),
+    ):
+        assert [path.name for path in (tmp_path / "out" / folder).iterdir()] == [written]
+
+
+def test_no_episode_starts_after_a_failure_among_those_that_ended_together(
+    simulator: Simulator, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Episode 0 ends well and episode 1 fails, seen together, the runner
+    made to wait for every episode running: none starts after them, though
+    episode 0 is seen first."""
+    together = {
+        **EXPERIMENT,
+        "policies": [
+            {"factory": "experiment_support:Doors", "settings": {"level": 0.5}},
+            {"factory": "experiment_support:Nowhere"},
+        ],
+    }
+
+    def every_one(running: Any, return_when: str) -> Any:
+        return futures.wait(running, return_when=futures.ALL_COMPLETED)
+
+    monkeypatch.setattr("greenhouse_sim.experiment.paired.wait", every_one)
+    with pytest.raises(EpisodeFailed) as failed:
+        run_experiment(
+            simulator, json.dumps(together).encode(), tmp_path / "out", said=print, jobs=2
+        )
+
+    assert failed.value.number == 1
+    assert [path.name for path in (tmp_path / "out" / "episodes").iterdir()] == ["0.json"]
+
+
+def test_more_than_one_job_is_refused_on_a_simulator_its_workers_would_not_make(
+    tmp_path: Path,
+) -> None:
+    given = json.dumps(EXPERIMENT).encode()
+    another_box = SCENARIO_REGISTRY["airflow_box"].model_copy(update={"greenhouse_id": "another"})
+
+    with (
+        Simulator(authorisation=AUTHORISATION, runs=FolderStore(tmp_path / "runs")) as stored,
+        pytest.raises(ValueError, match="this one holds a run store, which that one would not"),
+    ):
+        run_experiment(stored, given, tmp_path / "out", jobs=2)
+    with Simulator(authorisation=AUTHORISATION) as registered:
+        registered.catalogue.register(another_box)
+        with pytest.raises(ValueError, match="holds scenarios registered with it"):
+            run_experiment(registered, given, tmp_path / "out", jobs=2)
+    assert not (tmp_path / "out").exists()
