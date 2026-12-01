@@ -1,0 +1,523 @@
+{
+  "benchmark_version": 1,
+  "name": "climate-spring",
+  "version": 1,
+  "benchmark_class": "climate",
+  "description": "The first climate benchmark: a spring week of the benchmark greenhouse, the reference greenhouse's house with nothing running it, its heater, roof vents and fans the policy's to set; its door stays shut, as a policy's context cannot tell a door from a vent. Its air is held within a band by day and another by night, and its humidity below a limit, with as little heat as will do. Its house is the whole house: its air alone holds heat, and nothing transpires into it, so its humidity seldom binds; it has no dehumidifier, whose heat would go uncounted. Scored on the house's true air after a day's warm-up; the crop's harvest is reported as its model's prediction, never compared.",
+  "scenario": {
+    "scenario_id": "benchmark_greenhouse",
+    "layout": "default",
+    "models": [
+      {
+        "part": "weather",
+        "model": "seasonal",
+        "version": 1,
+        "parameter_set": null
+      },
+      {
+        "part": "air_field",
+        "model": "uniform",
+        "version": 1,
+        "parameter_set": null
+      },
+      {
+        "part": "crop",
+        "model": "organ",
+        "version": 1,
+        "parameter_set": null
+      },
+      {
+        "part": "crop_walk",
+        "model": "walk",
+        "version": 1,
+        "parameter_set": null
+      },
+      {
+        "part": "sunlight",
+        "model": "haurwitz_erbs",
+        "version": 1,
+        "parameter_set": null
+      },
+      {
+        "part": "sensors",
+        "model": "sampled",
+        "version": 1,
+        "parameter_set": null
+      },
+      {
+        "part": "house_air",
+        "model": "whole_house",
+        "version": 1,
+        "parameter_set": null
+      },
+      {
+        "part": "controller",
+        "model": "none",
+        "version": 1,
+        "parameter_set": null
+      }
+    ],
+    "file_sha256": null
+  },
+  "conditions": {
+    "tuning": [
+      {
+        "seed": 1,
+        "weather": null,
+        "duration_days": null
+      },
+      {
+        "seed": 2,
+        "weather": null,
+        "duration_days": null
+      },
+      {
+        "seed": 3,
+        "weather": null,
+        "duration_days": null
+      },
+      {
+        "seed": 4,
+        "weather": null,
+        "duration_days": null
+      }
+    ],
+    "held_out": [
+      {
+        "seed": 101,
+        "weather": null,
+        "duration_days": null
+      },
+      {
+        "seed": 102,
+        "weather": null,
+        "duration_days": null
+      },
+      {
+        "seed": 103,
+        "weather": null,
+        "duration_days": null
+      },
+      {
+        "seed": 104,
+        "weather": null,
+        "duration_days": null
+      },
+      {
+        "seed": 105,
+        "weather": null,
+        "duration_days": null
+      },
+      {
+        "seed": 106,
+        "weather": null,
+        "duration_days": null
+      },
+      {
+        "seed": 107,
+        "weather": null,
+        "duration_days": null
+      },
+      {
+        "seed": 108,
+        "weather": null,
+        "duration_days": null
+      },
+      {
+        "seed": 109,
+        "weather": null,
+        "duration_days": null
+      },
+      {
+        "seed": 110,
+        "weather": null,
+        "duration_days": null
+      }
+    ]
+  },
+  "episodes": {
+    "end_s": 604800.0,
+    "warm_up_s": 86400.0,
+    "observations_every_s": 60.0,
+    "cadence": {
+      "least_s": 60.0,
+      "most_s": 3600.0
+    },
+    "compute_budget_s": 10.0,
+    "budget": {
+      "budget_id": "observations_only",
+      "forecasts": [],
+      "assets": [],
+      "full_state": false,
+      "oracle": false
+    }
+  },
+  "principal": {
+    "kind": "policy",
+    "id": "climate_policy"
+  },
+  "grants": [
+    {
+      "kinds": [
+        "set_level"
+      ],
+      "targets": {
+        "devices": [
+          "fan_left",
+          "fan_right",
+          "heater",
+          "roof_vent_1",
+          "roof_vent_2",
+          "roof_vent_3"
+        ],
+        "plants": null,
+        "targets": null
+      },
+      "on_behalf_of": [],
+      "manage_plans": false
+    }
+  ],
+  "goals": [
+    {
+      "goal": {
+        "goal_id": "air-temperature-by-day",
+        "description": "The house's air between 18 and 26 °C by day, from 7 h to 19 h.",
+        "unit": "°C",
+        "sense": "within",
+        "low": 18.0,
+        "high": 26.0,
+        "hours": {
+          "from_s": 25200.0,
+          "to_s": 68400.0
+        }
+      },
+      "tolerance": 6.0
+    },
+    {
+      "goal": {
+        "goal_id": "air-temperature-by-night",
+        "description": "The house's air between 15 and 20 °C by night, from 19 h to 7 h.",
+        "unit": "°C",
+        "sense": "within",
+        "low": 15.0,
+        "high": 20.0,
+        "hours": {
+          "from_s": 68400.0,
+          "to_s": 25200.0
+        }
+      },
+      "tolerance": 6.0
+    },
+    {
+      "goal": {
+        "goal_id": "air-humidity",
+        "description": "The house's air below 90 % relative humidity, day and night.",
+        "unit": "%",
+        "sense": "within",
+        "low": null,
+        "high": 90.0,
+        "hours": null
+      },
+      "tolerance": 36.0
+    },
+    {
+      "goal": {
+        "goal_id": "heat",
+        "description": "As little heat given to the house's air as will do, per m² of its floor.",
+        "unit": "MJ m⁻²",
+        "sense": "minimise",
+        "low": null,
+        "high": null,
+        "hours": null
+      },
+      "tolerance": null
+    }
+  ],
+  "prices": [
+    {
+      "price_id": "heat",
+      "value": 0.02508,
+      "unit": "EUR MJ⁻¹",
+      "description": "A megajoule of heat from a gas boiler in the Netherlands: the gas's price per kWh of its gross calorific value, times the kWh in a m³ of it, times the m³ an average greenhouse boiler burns for a megajoule of heat, rounded to five decimals. The reduced energy tax a greenhouse may pay is not taken off.",
+      "convention": false,
+      "source": {
+        "citation": "Eurostat, Gas prices for non-household consumers - bi-annual data (from 2007 onwards), nrg_pc_203: the Netherlands, consumption from 10 000 to 99 999 GJ (band I3), excluding VAT and other recoverable taxes and levies, the first half of 2026",
+        "address": "https://ec.europa.eu/eurostat/databrowser/view/nrg_pc_203/default/table?lang=en",
+        "date": "2026-10-19"
+      },
+      "inputs": [
+        {
+          "name": "gas price",
+          "value": 0.0839,
+          "unit": "EUR kWh⁻¹ (gross calorific value)",
+          "source": {
+            "citation": "Eurostat, Gas prices for non-household consumers - bi-annual data (from 2007 onwards), nrg_pc_203: the Netherlands, consumption from 10 000 to 99 999 GJ (band I3), excluding VAT and other recoverable taxes and levies, the first half of 2026",
+            "address": "https://ec.europa.eu/eurostat/databrowser/view/nrg_pc_203/default/table?lang=en",
+            "date": "2026-10-19"
+          }
+        },
+        {
+          "name": "gas's gross calorific value",
+          "value": 35.17,
+          "unit": "MJ m⁻³",
+          "source": {
+            "citation": "CBS (Statistics Netherlands), Eindverbruikersprijzen aardgas en elektriciteit, table 85666NED: gas converted to joules at the gross calorific value of Slochteren gas, 1 m³ = 35.17 MJ",
+            "address": "https://www.cbs.nl/nl-nl/cijfers/detail/85666NED",
+            "date": "2026-03-31"
+          }
+        },
+        {
+          "name": "an average greenhouse boiler's gas for its heat",
+          "value": 30.6,
+          "unit": "m³ GJ⁻¹",
+          "source": {
+            "citation": "Van der Velden, N.J.A. and Smit, P.X. (2019), Protocol Energiemonitor Glastuinbouw; vernieuwde versie tot en met 2018, Wageningen Economic Research, Nota 2019-111a, assumption 24: the marginal gas use of an average boiler in greenhouse horticulture, 30.6 m³ per GJ of heat (Nawrocki and Van der Velden, 1991)",
+            "address": "https://doi.org/10.18174/505787",
+            "date": "2019-11-01"
+          }
+        }
+      ]
+    },
+    {
+      "price_id": "temperature-by-day-penalty",
+      "value": 0.03,
+      "unit": "EUR m⁻² (K·h)⁻¹",
+      "description": "A kelvin-hour of the air outside its band by day. About twenty times the heat's price of holding the shut house a kelvin warmer for an hour (some 0.06 MJ m⁻²: 6 W/m²K over its 305 m² of glass, with its leaks, per m² of its floor), so that keeping the band is worth its heat at half and at double the penalty.",
+      "convention": true,
+      "source": {
+        "citation": "A convention of this benchmark's, not a loss a greenhouse measured",
+        "address": null,
+        "date": "2026-11-30"
+      },
+      "inputs": []
+    },
+    {
+      "price_id": "temperature-by-night-penalty",
+      "value": 0.03,
+      "unit": "EUR m⁻² (K·h)⁻¹",
+      "description": "A kelvin-hour of the air outside its band by night, priced as by day.",
+      "convention": true,
+      "source": {
+        "citation": "A convention of this benchmark's, not a loss a greenhouse measured",
+        "address": null,
+        "date": "2026-11-30"
+      },
+      "inputs": []
+    },
+    {
+      "price_id": "humidity-penalty",
+      "value": 0.005,
+      "unit": "EUR m⁻² (%·h)⁻¹",
+      "description": "A percent-hour of the air's relative humidity above its limit: a sixth of a kelvin-hour's, as a kelvin moves the air's relative humidity by some 6 % near 20 °C.",
+      "convention": true,
+      "source": {
+        "citation": "A convention of this benchmark's, not a loss a greenhouse measured",
+        "address": null,
+        "date": "2026-11-30"
+      },
+      "inputs": []
+    }
+  ],
+  "measures": [
+    {
+      "measure": {
+        "name": "actions-by-status",
+        "version": 1
+      },
+      "role": "compared"
+    },
+    {
+      "measure": {
+        "name": "decision-time-largest",
+        "version": 1
+      },
+      "role": "compared"
+    },
+    {
+      "measure": {
+        "name": "decision-time-median",
+        "version": 1
+      },
+      "role": "compared"
+    },
+    {
+      "measure": {
+        "name": "decisions-skipped",
+        "version": 1
+      },
+      "role": "compared"
+    },
+    {
+      "measure": {
+        "name": "device-level-hours",
+        "version": 1
+      },
+      "role": "compared"
+    },
+    {
+      "measure": {
+        "name": "device-switches",
+        "version": 1
+      },
+      "role": "compared"
+    },
+    {
+      "measure": {
+        "name": "harvest",
+        "version": 1
+      },
+      "role": "reported"
+    },
+    {
+      "measure": {
+        "name": "heat-given",
+        "version": 1
+      },
+      "role": "compared"
+    },
+    {
+      "measure": {
+        "name": "hours-humidity-above-limit",
+        "version": 1
+      },
+      "role": "compared"
+    },
+    {
+      "measure": {
+        "name": "hours-temperature-outside-band-by-day",
+        "version": 1
+      },
+      "role": "compared"
+    },
+    {
+      "measure": {
+        "name": "hours-temperature-outside-band-by-night",
+        "version": 1
+      },
+      "role": "compared"
+    },
+    {
+      "measure": {
+        "name": "humidity-above-limit",
+        "version": 1
+      },
+      "role": "compared"
+    },
+    {
+      "measure": {
+        "name": "priced-score",
+        "version": 1
+      },
+      "role": "compared"
+    },
+    {
+      "measure": {
+        "name": "temperature-outside-band-by-day",
+        "version": 1
+      },
+      "role": "compared"
+    },
+    {
+      "measure": {
+        "name": "temperature-outside-band-by-night",
+        "version": 1
+      },
+      "role": "compared"
+    }
+  ],
+  "references": [
+    {
+      "reference_id": "controller-loops",
+      "information": "privileged",
+      "description": "The house's own climate controller: its heating and venting loops, reading the house's true air rather than its sensors, set to hold the benchmark's bands. Run as the benchmark greenhouse with its loops, by a policy that keeps everything.",
+      "scenario": {
+        "scenario_id": "benchmark_greenhouse_loops",
+        "layout": "default",
+        "models": [
+          {
+            "part": "weather",
+            "model": "seasonal",
+            "version": 1,
+            "parameter_set": null
+          },
+          {
+            "part": "air_field",
+            "model": "uniform",
+            "version": 1,
+            "parameter_set": null
+          },
+          {
+            "part": "crop",
+            "model": "organ",
+            "version": 1,
+            "parameter_set": null
+          },
+          {
+            "part": "crop_walk",
+            "model": "walk",
+            "version": 1,
+            "parameter_set": null
+          },
+          {
+            "part": "sunlight",
+            "model": "haurwitz_erbs",
+            "version": 1,
+            "parameter_set": null
+          },
+          {
+            "part": "sensors",
+            "model": "sampled",
+            "version": 1,
+            "parameter_set": null
+          },
+          {
+            "part": "house_air",
+            "model": "whole_house",
+            "version": 1,
+            "parameter_set": null
+          },
+          {
+            "part": "controller",
+            "model": "loops",
+            "version": 1,
+            "parameter_set": null
+          }
+        ],
+        "file_sha256": null
+      },
+      "budget": null,
+      "compute_budget_s": null
+    },
+    {
+      "reference_id": "economic-nmpc",
+      "information": "oracle",
+      "description": "A published economic controller, Panagopoulos et al. (2025), given the weather to come as it will be: every 15 minutes, its next 6 hours.",
+      "scenario": null,
+      "budget": {
+        "budget_id": "the-weather-to-come",
+        "forecasts": [
+          {
+            "provider_id": "weather-truth",
+            "version": "1",
+            "basis": "privileged",
+            "quantities": [
+              "outside_air_temperature_c",
+              "outside_barometric_pressure_hpa",
+              "outside_global_radiation_w_m2",
+              "outside_relative_humidity_pct",
+              "outside_wind_direction_deg",
+              "outside_wind_speed_m_s"
+            ],
+            "issued_every_s": 900.0,
+            "horizon_s": 21600.0,
+            "uncertainty": "none"
+          }
+        ],
+        "assets": [],
+        "full_state": false,
+        "oracle": true
+      },
+      "compute_budget_s": null
+    }
+  ]
+}

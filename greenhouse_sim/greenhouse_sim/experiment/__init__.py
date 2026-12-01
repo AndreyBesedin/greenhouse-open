@@ -62,7 +62,9 @@ from typing import Final, cast
 
 from greenhouse_protocol import experiment as records
 from greenhouse_protocol.actions import Identifier
+from greenhouse_protocol.benchmark import CadenceBounds
 from greenhouse_protocol.budget import OBSERVATIONS_ONLY, InformationBudget
+from greenhouse_protocol.context import Goal
 from greenhouse_protocol.contracts.consumer import (
     EventBatch,
     ForecastBatch,
@@ -87,7 +89,7 @@ from pydantic import BaseModel, ConfigDict, JsonValue
 
 from greenhouse_sim.domain.parts import Part
 from greenhouse_sim.services.forecasts import PERSISTENCE, Forecaster
-from greenhouse_sim.services.playback import Playback
+from greenhouse_sim.services.playback import CONSUMER_CADENCE_S, Playback
 from greenhouse_sim.services.policy_port import RunPolicyPort
 from greenhouse_sim.services.runs import RunRequest, started_duration_s, started_weather
 from greenhouse_sim.services.scenario_files import file_digest
@@ -160,6 +162,13 @@ class Episode:
     compute_budget_s: float | None = None
     # What it is given besides the observations and the clock.
     budget: InformationBudget = OBSERVATIONS_ONLY
+    # Its benchmark's goals, which its policy's context gives, and the
+    # bounds of the policy's cadence: none and any, on no benchmark.
+    goals: tuple[Goal, ...] = ()
+    cadence: CadenceBounds | None = None
+    # How often its policy is given its sensors' readings: by default, as a
+    # run's consumers are, every five minutes.
+    observations_every_s: float = CONSUMER_CADENCE_S
 
 
 class Given(BaseModel):
@@ -325,6 +334,8 @@ def carry_out_episode(
             plan_id=episode.plan_id,
             budget=summary.budget,
             compute_budget_s=episode.compute_budget_s,
+            goals=episode.goals,
+            observations_every_s=episode.observations_every_s,
         ),
         software=software(),
         trace=ran.trace,
@@ -374,6 +385,7 @@ def _play(
         end_s=started_duration_s(
             scenario(simulator.catalogue, episode.scenario_id), condition.duration_days
         ),
+        every_s=episode.observations_every_s,
     )
     if not 0.0 <= episode.end_s <= played.end_s:
         raise ValueError(
@@ -381,8 +393,19 @@ def _play(
             f"not at {episode.end_s:.15g} s"
         )
     policy = episode.policy.make() if isinstance(episode.policy, PolicyEntry) else episode.policy
+    if episode.cadence is not None and not episode.cadence.holds(policy.decide_every_s):
+        raise ValueError(
+            f"the policy decides every {policy.decide_every_s:g} s: its benchmark's policies"
+            f" decide every {episode.cadence.least_s:g} to {episode.cadence.most_s:g} s"
+        )
     moments = _decision_moments(policy.decide_every_s, episode.end_s, played.end_s)
-    port = RunPolicyPort(played, episode.principal, budget=episode.budget, forecasters=forecasters)
+    port = RunPolicyPort(
+        played,
+        episode.principal,
+        budget=episode.budget,
+        forecasters=forecasters,
+        goals=episode.goals,
+    )
     budget = port.budget()
     policy.start(port.context(), budget)
     steering = Steering(port, episode.plan_id)

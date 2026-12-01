@@ -14,7 +14,9 @@ episodes apart, run one again and check it, and score it later.
 - **The policy:** its identity; its entry, if it was made from one
   (`PolicyEntry`: its factory, settings, files and seed), with its
   settings' and files' digests; its principal, cadence, plan, information
-  budget and compute budget.
+  budget and compute budget; the goals its context gave it, its
+  benchmark's, none on no benchmark; and how often it was given its
+  sensors' readings.
 - **The software:** its producer and version, the protocol's version,
   Python's, and the commit when it ran from a checkout.
 - **The trace,** by decision: when, what each log delivered (counted and
@@ -47,6 +49,7 @@ from pydantic import (
 
 from greenhouse_protocol.actions import Identifier
 from greenhouse_protocol.budget import InformationBudget, Name, Sha256
+from greenhouse_protocol.context import Goal
 from greenhouse_protocol.contracts.gateway import Receipt
 from greenhouse_protocol.contracts.policy import Decision, Keep, PolicyIdentity
 from greenhouse_protocol.instant import Instant
@@ -213,6 +216,14 @@ class EpisodePolicy(BaseModel):
     plan_id: Identifier
     budget: InformationBudget
     compute_budget_s: PositiveFloat | None
+    # The goals its context gave it: its benchmark's, none on no benchmark,
+    # as in every record written before benchmarks gave them.
+    goals: tuple[Goal, ...] = ()
+    # How often it was given its sensors' readings: each sample taken at a
+    # multiple of it from the run's start. Every five minutes, the cadence a
+    # run's consumers are given, in every record written before a benchmark
+    # could ask for another.
+    observations_every_s: PositiveFloat = 300.0
 
 
 class Software(BaseModel):

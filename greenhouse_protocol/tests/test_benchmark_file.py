@@ -87,6 +87,7 @@ def _benchmark(**changed: Any) -> dict[str, Any]:
         "episodes": {
             "end_s": 7 * 86400.0,
             "warm_up_s": 86400.0,
+            "observations_every_s": 60.0,
             "cadence": {"least_s": 60.0, "most_s": 3600.0},
             "compute_budget_s": 10.0,
             "budget": OBSERVATIONS_ONLY.model_dump(mode="json"),

@@ -445,20 +445,26 @@ def _body(simulator: Simulator, path: str) -> dict[str, Any]:
     return response.body
 
 
+# The scenarios that grow the reference greenhouse's crop, organ by organ.
+ORGAN_GROWN = ("reference_greenhouse", "benchmark_greenhouse", "benchmark_greenhouse_loops")
+
+
 def test_the_reference_greenhouse_grows_its_crop_organ_by_organ(simulator: Simulator) -> None:
     assert REFERENCE.crop_model == CropModel.ORGAN
     assert REFERENCE.crop_work == CropWork(
         harvest_every_days=7, lower_every_days=7, head_room_m=0.3
     )
     # The others grow the simple crop, but the TOMGRO and Vanthoor houses,
-    # grown by area.
+    # grown by area, and the benchmark's, which grow the reference
+    # greenhouse's.
     assert SCENARIO_REGISTRY["tomgro_house"].crop_model == CropModel.REDUCED_TOMGRO
     assert SCENARIO_REGISTRY["vanthoor_house"].crop_model == CropModel.VANTHOOR_KATZIN
     others = [
         s
         for s in SCENARIO_REGISTRY.values()
-        if s.greenhouse_id not in ("reference_greenhouse", "tomgro_house", "vanthoor_house")
+        if s.greenhouse_id not in (*ORGAN_GROWN, "tomgro_house", "vanthoor_house")
     ]
+    assert all(SCENARIO_REGISTRY[house].crop_model == CropModel.ORGAN for house in ORGAN_GROWN)
     assert all(other.crop_model == CropModel.SIMPLE for other in others)
 
     # A plant of the simple crop has no structure to list: its numbers are

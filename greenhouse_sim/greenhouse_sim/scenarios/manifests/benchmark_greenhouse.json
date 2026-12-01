@@ -1,0 +1,159 @@
+{
+  "$schema": "../scenario.schema.json",
+  "schema_version": 7,
+  "greenhouse_id": "benchmark_greenhouse",
+  "name": "Benchmark greenhouse",
+  "description": "The first climate benchmark's house: the reference greenhouse's, with its heater, roof vents, fans and sensors and no dehumidifier, no controller and no daily commands, a spring week under a season's weather, 7 days",
+  "notes": {
+    "scenario": "The scenario of the first climate benchmark (P25.4, decision 0081): the reference greenhouse's house with nothing running it. No controller and no daily commands: its heater, vents and fans are the policy's to set, and stay as they are until it does.",
+    "installation.envelope": "Three 3.2 m spans, three 4 m bays, 4 m to the gutters: a small Venlo-style roof. Inside the house, a lattice girder under the gutters spans each frame from side wall to side wall, so that no post stands in the paths between the rows. A vent near each span's ridge, along the middle of the house, shut until commanded; a door in the front gable, by the path.",
+    "installation.layout": "The reference greenhouse's rows, fixtures and sensors, and its equipment but for its dehumidifier: two fans high over the front path blowing down the house, a 30 kW heater in the back right corner, and the roof vents and the door the envelope gives, all off or shut until commanded. The dehumidifier is left out: the house's air has no water source, no crop transpiring into it yet, so it would have nothing to dry, and the heat it gives off is not counted as heat given, so a policy would have it as heat for nothing. The sensors are the reference greenhouse's, the back pair imperfect as there.",
+    "installation.row_crops": "Organ by organ (P09.3): each plant a transplant of the plant lab's crop, its traits drawn from the seed, living each day in the house's mean air and its own light. The other scenarios keep the simple daily model.",
+    "crop_work": "Every week, a harvest round picks every red fruit, so that ripe fruit does not pile up and each plant's history lists what was picked from it; then a lowering round keeps each plant's top 30 cm or more under its wire, laying its bare lower stem down round its row's gutter, as a high-wire crop is lowered.",
+    "start_date": "15 April, for 7 days: a spring week whose nights need heat and whose sunny days need venting, so that a policy has both to do.",
+    "random_seed": "Seed 2501, its own; a benchmark's conditions each name the seed they run at.",
+    "models.weather": "A season's weather (P10.3, the seasonal kind): each day's coldest and warmest temperatures follow the year at the site, from 0.5 and 5.5 °C on the year's coldest day, 20 January, to 13 and 22.5 °C half a year later, and wander from them in spells, 2.5 °C either way, a day keeping 0.7 of the day before's; each day its own clouds, 55% give or take 40. A day's shape and wind are the cold spring day's: coldest at 6 h, warmest at 15 h, a south-westerly veering to the north-west as it rises.",
+    "models.house_air": "The whole house (P10): one well-mixed volume, the air the evaluator scores, under glass of 6 W/m²K, starting at 16 °C and 80 %. The air alone holds heat, so it settles within minutes of a change."
+  },
+  "installation": {
+    "installation_id": "benchmark_greenhouse",
+    "name": "Benchmark greenhouse",
+    "envelope": {
+      "length": 12.0,
+      "width": 9.6,
+      "eave_height": 4.0,
+      "ridge_height": 4.7,
+      "spans": 3,
+      "bays": 3,
+      "inner_posts": [
+        0,
+        3
+      ],
+      "openings": [
+        {
+          "opening_id": "roof_vent_1",
+          "kind": "roof_vent",
+          "surface_id": "roof_1_right",
+          "centre": {
+            "x": 0.0,
+            "y": 0.4
+          },
+          "width": 4.0,
+          "height": 0.8,
+          "opening": 0.0
+        },
+        {
+          "opening_id": "roof_vent_2",
+          "kind": "roof_vent",
+          "surface_id": "roof_2_right",
+          "centre": {
+            "x": 0.0,
+            "y": 0.4
+          },
+          "width": 4.0,
+          "height": 0.8,
+          "opening": 0.0
+        },
+        {
+          "opening_id": "roof_vent_3",
+          "kind": "roof_vent",
+          "surface_id": "roof_3_right",
+          "centre": {
+            "x": 0.0,
+            "y": 0.4
+          },
+          "width": 4.0,
+          "height": 0.8,
+          "opening": 0.0
+        },
+        {
+          "opening_id": "door",
+          "kind": "door",
+          "surface_id": "end_wall_front",
+          "centre": {
+            "x": 4.8,
+            "y": 1.1
+          },
+          "width": 1.6,
+          "height": 2.2
+        }
+      ]
+    },
+    "layout": "default",
+    "row_crops": [
+      {
+        "row": 1,
+        "crop_model": "organ",
+        "variety": "cherry_tomato"
+      },
+      {
+        "row": 2,
+        "crop_model": "organ",
+        "variety": "cherry_tomato"
+      },
+      {
+        "row": 3,
+        "crop_model": "organ",
+        "variety": "cherry_tomato"
+      },
+      {
+        "row": 4,
+        "crop_model": "organ",
+        "variety": "cherry_tomato"
+      }
+    ]
+  },
+  "crop_work": {
+    "harvest_every_days": 7,
+    "lower_every_days": 7,
+    "head_room_m": 0.3
+  },
+  "start_date": "2026-04-15",
+  "duration_days": 7,
+  "random_seed": 2501,
+  "models": {
+    "weather": {
+      "model": "seasonal",
+      "parameters": {
+        "coldest_c": [
+          0.5,
+          13.0
+        ],
+        "warmest_c": [
+          5.5,
+          22.5
+        ],
+        "coldest_day": 20,
+        "day_to_day_c": 2.5,
+        "persistence": 0.7,
+        "coldest_hour": 6.0,
+        "warmest_hour": 15.0,
+        "humidity_at_coldest_pct": 92.0,
+        "calmest_m_s": 1.5,
+        "windiest_m_s": 6.0,
+        "wind_from_deg": 225.0,
+        "veer_deg": 90.0,
+        "gustiness": 0.2,
+        "cloud_cover_pct": 55.0,
+        "cloud_spread_pct": 40.0
+      }
+    },
+    "air_field": {
+      "model": "uniform",
+      "parameters": {
+        "velocity_m_s": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      }
+    },
+    "house_air": {
+      "model": "whole_house",
+      "parameters": {
+        "start_temperature_c": 16.0,
+        "start_humidity_pct": 80.0
+      }
+    }
+  }
+}

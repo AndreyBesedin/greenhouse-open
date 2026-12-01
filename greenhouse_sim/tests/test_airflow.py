@@ -154,6 +154,8 @@ def test_each_scenario_names_its_own_airflow_which_it_offers_first(simulator: Si
     assert kinds == {
         "reference_greenhouse": "uniform",
         "airflow_box": "uniform",
+        "benchmark_greenhouse": "uniform",
+        "benchmark_greenhouse_loops": "uniform",
         "tomato_compartment": "buoyancy",
         "climate_box": "uniform",
         "sensor_lab": "gradient",

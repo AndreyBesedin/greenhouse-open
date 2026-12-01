@@ -71,17 +71,27 @@ def test_constant_weathers_pressure_is_the_sites_unless_given() -> None:
     assert given.state(high).barometric_pressure_hpa == 990.0
 
 
+# The scenarios under the reference greenhouse's season.
+SEASONAL = (
+    "reference_greenhouse",
+    "tomgro_house",
+    "vanthoor_house",
+    "benchmark_greenhouse",
+    "benchmark_greenhouse_loops",
+)
+
+
 def test_every_scenario_but_the_sunlit_ones_keeps_its_outside_as_constant_weather() -> None:
     # The climate box's cold, damp night; the others' mild default; the
     # solar lab's clear spring day (P08.6); and the reference greenhouse's
     # season, its days half clouded, more or less (P10.3), which the TOMGRO
-    # and Vanthoor houses keep.
+    # and Vanthoor houses and the benchmark's keep.
     assert BOX.weather == ConstantWeather(air_temperature_c=8.0, relative_humidity_pct=90.0)
     for name, config in SCENARIO_REGISTRY.items():
         if name == "solar_lab":
             assert isinstance(config.weather, SyntheticWeather)
             assert config.weather.cloud_cover_pct == 0.0
-        elif name in ("reference_greenhouse", "tomgro_house", "vanthoor_house"):
+        elif name in SEASONAL:
             assert isinstance(config.weather, SeasonalWeather)
             assert config.weather.cloud_cover_pct == 55.0
         else:
