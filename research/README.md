@@ -8,6 +8,11 @@ call for that is not part of the packages: nothing in `greenhouse_sim`,
   their own, each compared with a pinned reference implementation on the
   same drivers (decision 0060, milestone A). `tests/test_reproductions.py`
   holds each to its reference.
+- [`baselines/`](baselines/): a published controller's own functions,
+  run apart on the inputs its baseline is held to (decision 0081):
+  [`katzin_2021_controls/`](baselines/katzin_2021_controls/README.md),
+  GreenLight's controls for Katzin (2021) on a made-up day, the
+  conventional controller's expected values.
 - [`validation/`](validation/): what measured data hold for a model to
   be held to (item 5), counted file by file.
   [`agc4/`](validation/agc4/README.md) profiles the two AGC4 archives,

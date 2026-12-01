@@ -18,10 +18,17 @@ see, its parameters, what it reads and gives, and its reference test.
 - `thermostat_and_vents`: heating and venting by day and by night with
   hysteresis and a dead band between them, and drying above a humidity
   limit, after the climate controller's loops.
+- `katzin_2021_controls`: the conventional controller, GreenLight's
+  rule-based controls for Katzin (2021), their heating and ventilation
+  lines with their smoothed proportional bands, adapted to the house's
+  sensors and equipment (P25.6).
 - `controller_loops`: a privileged reference, not a baseline to rank: a
   policy that keeps everything, run on a benchmark's reference scenario,
   so that the house's own controller's loops, reading its true air, run
   it (P25.7).
+
+What they read of the house, and the devices they may set, they find
+through `house`.
 """
 
 from functools import cache

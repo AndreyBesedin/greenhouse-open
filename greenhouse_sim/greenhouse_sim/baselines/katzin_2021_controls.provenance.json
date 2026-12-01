@@ -1,0 +1,119 @@
+{
+  "provenance_version": 1,
+  "name": "katzin_2021_controls",
+  "version": "1",
+  "factory": "greenhouse_sim.baselines.katzin_2021_controls:Katzin2021Controls",
+  "description": "The conventional controller: GreenLight's rule-based climate controls for Katzin (2021), their heating and ventilation lines with their smoothed proportional bands (Katzin 2021, Eq. 4.4), for the heater and the roof vents, on what the house's sensors read. The heater's level rises from 0.01 at the heating setpoint, 19.5 °C by day and 18.5 °C by night, to 0.99 a kelvin below it. The vents' level is the larger of venting for heat, from 0.01 at 5 K above the heating setpoint to 0.99 4 K above that, and venting for humidity, from 0.01 at 87 % over a band of 50 %, but no more than closing for the cold allows, from 0.99 a kelvin below the heating setpoint to 0.01 two kelvin below it. The air is the mean of the latest reading of each of the house's sensors of it; the day is told by a PAR sensor in the house, the house's only one or the one its day_sensor setting names; each level is rounded to 0.05 and sent when it changes, every minute. Its lines agree with GreenLight's own on a made-up day of inputs (research/baselines/katzin_2021_controls).",
+  "source": {
+    "citation": "GreenLight's climate controls based on Katzin, D. (2021), Energy saving by LED lighting in greenhouses: a process-based modelling approach, PhD thesis, Wageningen University, doi:10.18174/544434, chapter 4",
+    "address": "https://github.com/davkat1/GreenLight",
+    "licence": "BSD-3-Clause-Clear",
+    "version": "GreenLight 2.0.7 (commit d6282a1; wheel sha256 67b24ac7138cea3cc91cbba801ba1a33114ff006921f28add4313817870eaf9e)",
+    "section": "greenlight/models/katzin_2021/definition/vanthoor_2011/controls_katzin_2021.json (sha256 881ae42f389b714a1ace3674090e89d44ee0845a99fa438b91afec1fc84a66e2), \"Greenhouse climate control\": proportionalControl, \"Heating\" and \"Ventilation\""
+  },
+  "fidelity": "adapted",
+  "departures": [
+    "The heater: GreenLight's uBoil opens a boiler's valve, 150 W m⁻² of floor into pipe rails whose temperature lags the valve and whose heat partly radiates to the crop, the floor and the cover (pBoil; Vanthoor 2011, Eq. 8.56). Here the same level runs each heater at that share of its full power, straight into the air and with no lag: the benchmark greenhouse's 30 kW, about 260 W m⁻² of its floor. The level is not scaled to GreenLight's 150 W m⁻², at which the heater could not hold its setpoints on cold nights.",
+    "The vents: GreenLight's one uRoof sets a roof opening whose area is linear in it, a tenth of the floor at full (aRoof). Here the same level goes to every device that opens and that the policy may set: the benchmark greenhouse's three roof vents, whose aperture grows with their opening angle, 8.3 % of its floor in frames. The same level gives a different flow.",
+    "No side vents, as GreenLight's uSide is 0: a door, which a policy's context cannot tell from a vent, is left out of the benchmark's grants and never set.",
+    "The air's temperature: GreenLight reads its model's air (tAir). Here it is the mean of the latest reading of each of the house's air temperature sensors, by when it was taken and kept until a newer one comes, with their noise, quantisation, latency, bias and drift.",
+    "The air's humidity: GreenLight works its relative humidity (rhIn) out from its model's vapour pressure (vpAir) by its own saturation pressure (satVp). Here it is the mean of the latest reading of each of the house's relative humidity sensors, as read.",
+    "The day: GreenLight's day switch (isDay) is a column of its weather file, the sun above zero by its EnergyPlus converter, hourly and interpolated, so that its setpoints ramp over an hour at dawn and dusk. Here it is day while the house's PAR sensor reads above 0 µmol m⁻² s⁻¹, switching at once, and night until the sensor has read, as GreenLight's day switch defaults to night.",
+    "Sampled decisions: GreenLight's controls are algebraic, evaluated on its model's state at every step of its solver. Here they are evaluated every 60 s, on readings up to a minute old, and the levels hold between decisions.",
+    "Levels rounded, and sent when they change: each level is rounded to the nearest 0.05, half a step up, and sent only when its rounded level changes, so that a level below 0.025 is 0: venting for humidity's night trickle, 0.01 to 0.1, shows as 0, 0.05 or 0.1.",
+    "Equipment GreenLight's controls have no line for is never set and stays as the run starts it: the fans, which Vanthoor's house has none of, and a dehumidifier, as GreenLight allows no mechanical dehumidification (mechAllowed 0).",
+    "The setpoints are GreenLight's, 19.5 °C by day, 18.5 °C by night and 87 %, not a benchmark's goals; each is a setting.",
+    "What has no equipment here is not set: GreenLight's thermal screen (uThScr), drawn on cold nights and days, which keeps heat in and changes the vents' flow; its grow pipes (uBoilGro); and its CO₂ dosing (uExtCo2). The same lines lose more heat here."
+  ],
+  "information": "matched",
+  "parameters": [
+    {
+      "name": "heating_day_c",
+      "value": 19.5,
+      "unit": "°C",
+      "source": "GreenLight 2.0.7, controls_katzin_2021.json, \"Greenhouse climate control\" > \"Heating\" > tSpDay (Katzin 2021, pg. 122, as GreenLight cites it)"
+    },
+    {
+      "name": "heating_night_c",
+      "value": 18.5,
+      "unit": "°C",
+      "source": "GreenLight 2.0.7, controls_katzin_2021.json, \"Greenhouse climate control\" > \"Heating\" > tSpNight (Katzin 2021, pg. 122, as GreenLight cites it)"
+    },
+    {
+      "name": "heating_band_c",
+      "value": -1.0,
+      "unit": "K",
+      "source": "GreenLight 2.0.7, controls_katzin_2021.json, \"Greenhouse climate control\" > \"Heating\" > tHeatBand (Katzin 2021, pg. 121, as GreenLight cites it)"
+    },
+    {
+      "name": "venting_dead_zone_c",
+      "value": 5.0,
+      "unit": "K",
+      "source": "GreenLight 2.0.7, controls_katzin_2021.json, \"Greenhouse climate control\" > \"Ventilation\" > \"Ventilation due to excess heat\" > heatDeadZone (Katzin 2021, pg. 119, as GreenLight cites it)"
+    },
+    {
+      "name": "venting_band_c",
+      "value": 4.0,
+      "unit": "K",
+      "source": "GreenLight 2.0.7, controls_katzin_2021.json, \"Greenhouse climate control\" > \"Ventilation\" > \"Ventilation due to excess heat\" > ventHeatPband (Katzin 2021, pg. 121, as GreenLight cites it)"
+    },
+    {
+      "name": "humidity_max_pct",
+      "value": 87.0,
+      "unit": "%",
+      "source": "GreenLight 2.0.7, controls_katzin_2021.json, \"Greenhouse climate control\" > \"Ventilation\" > \"Ventilation due to excess humidity\" > rhMax (Katzin 2021, pg. 119, as GreenLight cites it), where venting for humidity starts, as \"Mechanical cooling and dehumidification\" > mechAllowed is 0"
+    },
+    {
+      "name": "humidity_band_pct",
+      "value": 50.0,
+      "unit": "%",
+      "source": "GreenLight 2.0.7, controls_katzin_2021.json, \"Greenhouse climate control\" > \"Ventilation\" > \"Ventilation due to excess humidity\" > ventRhPband (Katzin 2021, pg. 121, as GreenLight cites it)"
+    },
+    {
+      "name": "vents_off_below_c",
+      "value": 1.0,
+      "unit": "K",
+      "source": "GreenLight 2.0.7, controls_katzin_2021.json, \"Greenhouse climate control\" > \"Ventilation\" > \"Ventilation closure due to cold temperature\" > tVentOff (Katzin 2021, pg. 119, as GreenLight cites it)"
+    },
+    {
+      "name": "cold_band_c",
+      "value": -1.0,
+      "unit": "K",
+      "source": "GreenLight 2.0.7, controls_katzin_2021.json, \"Greenhouse climate control\" > \"Ventilation\" > \"Ventilation closure due to cold temperature\" > ventColdPband (Katzin 2021, pg. 121, as GreenLight cites it)"
+    },
+    {
+      "name": "day_above_umol_m2_s",
+      "value": 0.0,
+      "unit": "µmol m⁻² s⁻¹",
+      "source": "own choice: day while the house's PAR sensor reads above zero, as GreenLight's EnergyPlus converter writes its day switch where the sun is above zero (greenlight/energy_plus.py)"
+    },
+    {
+      "name": "level_step",
+      "value": 0.05,
+      "unit": "1",
+      "source": "own choice: levels in twentieths, each sent when it changes, so that a level that drifts by less than half a step is neither a new command nor a switch"
+    },
+    {
+      "name": "decide_every_s",
+      "value": 60.0,
+      "unit": "s",
+      "source": "own choice: the house's sensors' cadence; GreenLight evaluates its controls at every step of its solver"
+    }
+  ],
+  "reads": [
+    "air_temperature_c",
+    "relative_humidity_pct",
+    "par_umol_m2_s"
+  ],
+  "gives": [
+    {
+      "kind": "set_level",
+      "does": "heats"
+    },
+    {
+      "kind": "set_level",
+      "does": "opens"
+    }
+  ],
+  "reference_test": "greenhouse_sim/tests/test_conventional_controller.py::test_its_lines_are_greenlights_on_the_same_inputs"
+}
