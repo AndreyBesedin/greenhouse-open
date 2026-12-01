@@ -12,13 +12,17 @@ run as the first benchmark's oracle reference, within its compute budget,
 scored, and replayed to its digest."""
 
 import hashlib
+import itertools
 import json
 import math
+from collections.abc import Callable
+from datetime import datetime
 from importlib.resources import files
 from pathlib import Path
 from typing import Final
 
 import pytest
+from greenhouse_protocol.actions import SetLevel
 from greenhouse_protocol.authorisation import AuthorisationConfig, AuthorisationGroup
 from greenhouse_protocol.benchmark import (
     EpisodeScores,
@@ -26,11 +30,12 @@ from greenhouse_protocol.benchmark import (
     FromMeasures,
     packaged_measure,
 )
-from greenhouse_protocol.budget import OBSERVATIONS_ONLY
+from greenhouse_protocol.budget import OBSERVATIONS_ONLY, InformationBudget
 from greenhouse_protocol.context import CapabilityContext
 from greenhouse_protocol.contracts.gateway import GatewayLimits
+from greenhouse_protocol.contracts.policy import Decision, Delivery, Revise
 from greenhouse_protocol.experiment import EpisodeRecord
-from greenhouse_protocol.outcome import OutcomeStatus
+from greenhouse_protocol.outcome import RAN, OutcomeStatus
 from greenhouse_protocol.plan import Principal, PrincipalKind
 from pydantic import JsonValue
 
@@ -463,6 +468,97 @@ def test_it_runs_as_the_benchmarks_oracle_reference_within_its_budget(tmp_path: 
         assert isinstance(priced.value, float)
         written = EpisodeRecord.model_validate_json((out / EPISODES / "0.json").read_text())
         assert check_record(simulator, written).same
+
+
+class _Believing(EconomicNmpc):
+    """The controller, keeping the levels it takes for those in force after
+    each decision."""
+
+    def start(self, context: CapabilityContext, budget: InformationBudget) -> None:
+        super().start(context, budget)
+        self.first = dict(self._sent)
+        self.believed: list[tuple[datetime, dict[str, float]]] = []
+
+    def decide(self, at: datetime, delivered: Delivery) -> Decision:
+        decision = super().decide(at, delivered)
+        self.believed.append((at, dict(self._sent)))
+        return decision
+
+
+# A decision's time, when the runner is made to skip it: past any budget.
+LATE_S: Final = 1e6
+SKIPPING_END_S: Final = 1800.0
+
+
+def _every_third_late() -> Callable[[], float]:
+    calls = itertools.count(1)
+
+    def timer() -> float:
+        # Called twice a decision, as it starts and as it ends: the end of
+        # decisions 1, 4, 7 and so on is late.
+        call = next(calls)
+        decision, end = divmod(call - 1, 2)
+        return call * 1e-3 + (LATE_S if end and decision % 3 == 1 else 0.0)
+
+    return timer
+
+
+@pytest.mark.slow
+def test_a_level_given_at_a_skipped_decision_is_given_again() -> None:
+    """Half an hour of the benchmark's greenhouse, every third decision skipped
+    by the runner as past its budget: after each decision acted on, the
+    levels the controller takes for those in force are those carried out,
+    a level a skipped decision gave given again."""
+    pytest.importorskip("casadi")
+    from greenhouse_sim.experiment import Episode, carry_out_episode
+    from greenhouse_sim.services.simulator import Simulator
+
+    oracle = FIRST.reference("economic-nmpc")
+    assert oracle is not None and oracle.budget is not None
+    policy = _Believing({"house_model": str(HOUSE_MODEL)}, None)
+    episode = Episode(
+        scenario_id=FIRST.scenario.scenario_id,
+        policy=policy,
+        principal=FIRST.principal,
+        end_s=SKIPPING_END_S,
+        condition=FIRST.conditions.tuning[0],
+        compute_budget_s=FIRST.episodes.compute_budget_s,
+        budget=oracle.budget,
+        goals=FIRST.context_goals(),
+        cadence=FIRST.episodes.cadence,
+        observations_every_s=FIRST.episodes.observations_every_s,
+    )
+    authorisation = AuthorisationConfig(
+        version=1,
+        groups=(
+            AuthorisationGroup(
+                group_id="policies", principals=frozenset({FIRST.principal}), grants=FIRST.grants
+            ),
+        ),
+    )
+    with Simulator(authorisation=authorisation) as simulator:
+        record = carry_out_episode(simulator, episode, timer=_every_third_late()).record
+
+    skipped = {decision.at for decision in record.trace if decision.skipped}
+    assert any(isinstance(d.decision, Revise) for d in record.trace if d.at in skipped)
+    ran = [
+        (outcome.started_at, outcome.action)
+        for outcome in record.outcomes
+        if outcome.status in RAN and isinstance(outcome.action, SetLevel)
+    ]
+    ends = [at for at, _ in policy.believed[1:]] + [None]
+    for (at, believed), until in zip(policy.believed, ends, strict=True):
+        if at in skipped:
+            continue
+        for device, level in believed.items():
+            carried = [
+                action.level
+                for started, action in ran
+                if action.device_id == device
+                and started is not None
+                and (until is None or started < until)
+            ]
+            assert (carried[-1] if carried else policy.first[device]) == level, (at, device)
 
 
 def test_its_settings_are_its_provenances_parameters() -> None:

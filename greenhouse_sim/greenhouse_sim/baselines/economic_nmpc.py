@@ -14,7 +14,9 @@ Two layers, as the paper's:
   its smoothed proportional control (its eqs 3 and 6, after Katzin 2021):
   1 % of full at the line and 99 % a band beyond it. Here every minute, on
   the air as estimated, each level rounded to a twentieth and given only
-  when it changes.
+  when it differs from the level in force: the last carried out, as the
+  outcomes delivered say. A level given at a decision the runner skipped,
+  or refused, is so given again while it is still wanted.
 - **The upper level** (its Sec. 4): every 15 minutes, the three lines over
   the next 6 hours in 15-minute steps that minimise what the house model
   predicts with the rule layer in the loop: the benchmark's priced score,
@@ -65,6 +67,7 @@ from greenhouse_protocol.contracts.policy import Decision, Delivery, Keep, Polic
 from greenhouse_protocol.enums import ObservationType
 from greenhouse_protocol.forecast import Forecast
 from greenhouse_protocol.observation import Observation
+from greenhouse_protocol.outcome import RAN, ActionOutcome
 from greenhouse_protocol.plan import Asap, PlannedAction
 from pydantic import (
     BaseModel,
@@ -637,7 +640,10 @@ class EconomicNmpc:
         granted = [d for d in context.devices if _may_set(context.grants, d.device_id)]
         self._heaters = [d for d in granted if HEATS in d.does]
         self._vents = [d for d in granted if OPENS in d.does and HEATS not in d.does]
+        # The level of each device it has given, and the last carried out,
+        # as the outcomes delivered say.
         self._sent: dict[str, float] = {d.device_id: d.low for d in (*self._heaters, *self._vents)}
+        self._applied = dict(self._sent)
         self._changes = dict.fromkeys(self._sent, 0)
         # What it has read and given, and its estimate of the air.
         self._latest: dict[str, Observation] = {}
@@ -662,6 +668,7 @@ class EconomicNmpc:
         now_s = (at - self._start).total_seconds()
         self._read_weather(delivered.forecasts)
         read = self._read(delivered.observations)
+        self._confirm(delivered.outcomes)
         self._estimate(now_s, read)
         if self._air is not None and self._due(now_s):
             self._solve(now_s, self._air)
@@ -769,6 +776,31 @@ class EconomicNmpc:
             if at_s <= run_s:
                 return heat, vent
         return 0.0, 0.0
+
+    def _confirm(self, outcomes: Iterable[ActionOutcome]) -> None:
+        """The levels in force as the outcomes delivered say: each device's
+        last carried out. A level given at its last decision and not carried
+        out, the decision skipped for its time or the action refused, is no
+        longer taken for the level in force since that decision, and is given
+        again if it is still wanted. An action given as soon as possible
+        runs, or is refused, before the next decision's delivery."""
+        for outcome in outcomes:
+            action = outcome.action
+            # A level of its own, a number: it never gives a device to its
+            # own automatic control.
+            if (
+                outcome.status in RAN
+                and isinstance(action, SetLevel)
+                and action.device_id in self._applied
+                and not isinstance(action.level, str)
+            ):
+                self._applied[action.device_id] = action.level
+        if self._sent == self._applied:
+            return
+        self._sent = dict(self._applied)
+        if self._given:
+            since_s = self._given[-1][0]
+            self._given[-1] = (since_s, *self._in_force())
 
     def _in_force(self) -> tuple[float, float]:
         heat = max((self._sent[d.device_id] for d in self._heaters), default=0.0)
