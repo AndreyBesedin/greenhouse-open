@@ -22,6 +22,10 @@ see, its parameters, what it reads and gives, and its reference test.
   rule-based controls for Katzin (2021), their heating and ventilation
   lines with their smoothed proportional bands, adapted to the house's
   sensors and equipment (P25.6).
+- `agc4_reference_setpoints`: a grower's practice, as a proxy: the
+  conventional controller's rules driven by the setpoints AGC4's Reference
+  compartment was run at, by hour of the day, from a table derived from
+  the dataset and packaged beside it (P25.8).
 - `controller_loops`: a privileged reference, not a baseline to rank: a
   policy that keeps everything, run on a benchmark's reference scenario,
   so that the house's own controller's loops, reading its true air, run

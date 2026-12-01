@@ -388,9 +388,11 @@ def _example(name: str) -> ModuleType:
 
 
 # Each packaged baseline's fidelity: the conventional controller adapts
-# GreenLight's controls and the economic controller its paper; the rest are
-# the repository's own rules.
+# GreenLight's controls, a grower's practice drives them as a proxy, and
+# the economic controller adapts its paper; the rest are the repository's
+# own rules.
 FIDELITY: Final = {
+    "agc4_reference_setpoints": "proxy",
     "controller_loops": "own_rule",
     "economic_nmpc": "adapted",
     "katzin_2021_controls": "adapted",

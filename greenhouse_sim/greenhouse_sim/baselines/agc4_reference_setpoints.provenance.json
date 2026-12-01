@@ -1,0 +1,76 @@
+{
+  "provenance_version": 1,
+  "name": "agc4_reference_setpoints",
+  "version": "1",
+  "factory": "greenhouse_sim.baselines.agc4_reference_setpoints:Agc4ReferenceSetpoints",
+  "description": "A grower's practice, as a proxy: the conventional controller's rules (katzin_2021_controls) driven by the setpoints AGC4's Reference compartment was run at, by hour of the day, the median over 20 to 26 October 2024, local time, of each hour's heating and ventilation temperature setpoints and humidity deficit setpoint, read through the dataset's adapter, with no gap in the period (agc4_reference_setpoints.json, made by research/baselines/agc4_reference_setpoints, whose README states the period and why). The hour of the run's day picks the table's hour, held for the hour. Where it departs from the grower's practice: the heating line starts at the hour's heating setpoint, venting for heat at its ventilation setpoint, each with GreenLight's band (1 K, 4 K), not the grower's climate computer's own; its target humidity deficit, in g/m³, is turned into the relative humidity at which air at the temperature the house's sensors read holds that deficit (Buck's saturation pressure, the vapour an ideal gas), where venting for humidity starts with GreenLight's band of 50 %, and the climate computer's fogging about it has no equipment here; the vents close for the cold a kelvin below the hour's heating setpoint, GreenLight's rule; the grower's other setpoints (minimum pipe temperature, minimum window opening, CO₂, screens, lamps) and the values the climate computer used in their place are not followed. Everything the conventional controller departs from GreenLight in, it departs in too: the heater straight into the air, the vents' aperture, the sensors' mean, a decision every minute, levels rounded to 0.05 and sent when they change. A logged trace of a grower's setpoints, never a counterfactual of what the grower would have done in this house.",
+  "source": {
+    "citation": "Maree, S., Zhang, P., van Marrewijk, B. M., de Zwart, H. F., Bijlaard, M. and Hemming, S. (2025), 4th Autonomous Greenhouse Challenge: Dwarf Tomato Timeseries and Images, version 1, 4TU.ResearchData; Wageningen University & Research; the Reference compartment run by the authors of Maree et al. (2025), Sensors 25(14), 4321, doi:10.3390/s25144321, §2.1",
+    "address": "https://doi.org/10.4121/fa102772-32db-4b30-bace-12f2016722ce.v1",
+    "licence": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); the table is derived from it, its changes stated in its file",
+    "version": "version 1; archive autonomous_greenhouse_challenge4_timeseries.zip, md5 c4da1b2696c4a1e5ea5744f2482b0f93; table agc4_reference_setpoints.json, sha256 2a2bb5cd1eef5c697e8fda1420a0ef142d895d566adad3b4f82b2395a9bdb13e",
+    "section": "timeseries/reference.csv (compartment 3.06, Reference): compartment/heating_temperature_setpoint, compartment/ventilation_temperature_setpoint and compartment/humidity_deficit_setpoint, 20 to 26 October 2024, Europe/Amsterdam time, through greenhouse_adapters.wur.agc4_challenge_2024"
+  },
+  "fidelity": "proxy",
+  "departures": [],
+  "information": "matched",
+  "parameters": [
+    {
+      "name": "heating_band_c",
+      "value": -1.0,
+      "unit": "K",
+      "source": "GreenLight 2.0.7, controls_katzin_2021.json, \"Greenhouse climate control\" > \"Heating\" > tHeatBand (Katzin 2021, pg. 121, as GreenLight cites it), as the conventional controller has it"
+    },
+    {
+      "name": "venting_band_c",
+      "value": 4.0,
+      "unit": "K",
+      "source": "GreenLight 2.0.7, controls_katzin_2021.json, \"Greenhouse climate control\" > \"Ventilation\" > \"Ventilation due to excess heat\" > ventHeatPband (Katzin 2021, pg. 121, as GreenLight cites it), as the conventional controller has it"
+    },
+    {
+      "name": "humidity_band_pct",
+      "value": 50.0,
+      "unit": "%",
+      "source": "GreenLight 2.0.7, controls_katzin_2021.json, \"Greenhouse climate control\" > \"Ventilation\" > \"Ventilation due to excess humidity\" > ventRhPband (Katzin 2021, pg. 121, as GreenLight cites it), as the conventional controller has it"
+    },
+    {
+      "name": "vents_off_below_c",
+      "value": 1.0,
+      "unit": "K",
+      "source": "GreenLight 2.0.7, controls_katzin_2021.json, \"Greenhouse climate control\" > \"Ventilation\" > \"Ventilation closure due to cold temperature\" > tVentOff (Katzin 2021, pg. 119, as GreenLight cites it), as the conventional controller has it"
+    },
+    {
+      "name": "cold_band_c",
+      "value": -1.0,
+      "unit": "K",
+      "source": "GreenLight 2.0.7, controls_katzin_2021.json, \"Greenhouse climate control\" > \"Ventilation\" > \"Ventilation closure due to cold temperature\" > ventColdPband (Katzin 2021, pg. 121, as GreenLight cites it), as the conventional controller has it"
+    },
+    {
+      "name": "level_step",
+      "value": 0.05,
+      "unit": "1",
+      "source": "the conventional controller's own choice: levels in twentieths, each sent when it changes"
+    },
+    {
+      "name": "decide_every_s",
+      "value": 60.0,
+      "unit": "s",
+      "source": "the conventional controller's own choice: the house's sensors' cadence"
+    }
+  ],
+  "reads": [
+    "air_temperature_c",
+    "relative_humidity_pct"
+  ],
+  "gives": [
+    {
+      "kind": "set_level",
+      "does": "heats"
+    },
+    {
+      "kind": "set_level",
+      "does": "opens"
+    }
+  ],
+  "reference_test": "tests/test_agc4_reference_setpoints.py::test_the_table_is_the_adapters_setpoints_over_its_period"
+}

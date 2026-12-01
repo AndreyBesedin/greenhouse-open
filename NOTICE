@@ -10,3 +10,15 @@ Creative Commons Attribution 4.0 International licence (CC BY 4.0). No
 dataset content is distributed with this software; the dataset manifests
 record only publicly available metadata (file names, sizes, checksums and
 download locations).
+
+greenhouse-sim includes one table derived from such a dataset:
+greenhouse_sim/baselines/agc4_reference_setpoints.json, the median by
+hour of the day of the Reference compartment's heating and ventilation
+temperature setpoints and humidity deficit setpoint over 20 to 26 October
+2024, from Maree, S., Zhang, P., van Marrewijk, B. M., de Zwart, H. F.,
+Bijlaard, M. and Hemming, S. (2025), "4th Autonomous Greenhouse Challenge:
+Dwarf Tomato Timeseries and Images", version 1, 4TU.ResearchData,
+https://doi.org/10.4121/fa102772-32db-4b30-bace-12f2016722ce.v1, licensed
+under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). It holds
+statistics computed from the dataset, not its rows; the file states its
+changes.

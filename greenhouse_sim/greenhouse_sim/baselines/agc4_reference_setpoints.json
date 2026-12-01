@@ -1,0 +1,307 @@
+{
+  "table_version": 1,
+  "source": {
+    "doi": "10.4121/fa102772-32db-4b30-bace-12f2016722ce.v1",
+    "licence": "CC BY 4.0",
+    "archive": "autonomous_greenhouse_challenge4_timeseries.zip",
+    "md5": "c4da1b2696c4a1e5ea5744f2482b0f93",
+    "citation": "Maree, S., Zhang, P., van Marrewijk, B. M., de Zwart, H. F., Bijlaard, M. and Hemming, S. (2025), 4th Autonomous Greenhouse Challenge: Dwarf Tomato Timeseries and Images, version 1, 4TU.ResearchData",
+    "licence_address": "https://creativecommons.org/licenses/by/4.0/",
+    "file": "timeseries/reference.csv",
+    "compartment": "3.06 (Reference)",
+    "read_by": "greenhouse_adapters.wur.agc4_challenge_2024.timeseries.parse_timeseries",
+    "changes": "Derived: each setpoint's median by hour of the local day over the period, and its gaps counted; no row of the file is copied",
+    "made_by": "python -m research.baselines.agc4_reference_setpoints.setpoints"
+  },
+  "period": {
+    "start": "2024-10-20T00:00:00+02:00",
+    "end": "2024-10-27T00:00:00+02:00",
+    "step_s": 300.0,
+    "moments": 2016
+  },
+  "rule": {
+    "most_missing_share": 0.1,
+    "least_hour_share": 0.5
+  },
+  "coverage": {
+    "heating_c": {
+      "gaps": 0,
+      "missing_share": 0.0
+    },
+    "venting_c": {
+      "gaps": 0,
+      "missing_share": 0.0
+    },
+    "humidity_deficit_g_m3": {
+      "gaps": 0,
+      "missing_share": 0.0
+    }
+  },
+  "refusals": [],
+  "hours": [
+    {
+      "hour": 0,
+      "heating_c": 18.0,
+      "venting_c": 20.0,
+      "humidity_deficit_g_m3": 2.2,
+      "gaps": {
+        "heating_c": 0,
+        "venting_c": 0,
+        "humidity_deficit_g_m3": 0
+      }
+    },
+    {
+      "hour": 1,
+      "heating_c": 18.0,
+      "venting_c": 20.0,
+      "humidity_deficit_g_m3": 2.2,
+      "gaps": {
+        "heating_c": 0,
+        "venting_c": 0,
+        "humidity_deficit_g_m3": 0
+      }
+    },
+    {
+      "hour": 2,
+      "heating_c": 18.0,
+      "venting_c": 20.0,
+      "humidity_deficit_g_m3": 2.2,
+      "gaps": {
+        "heating_c": 0,
+        "venting_c": 0,
+        "humidity_deficit_g_m3": 0
+      }
+    },
+    {
+      "hour": 3,
+      "heating_c": 18.0,
+      "venting_c": 20.0,
+      "humidity_deficit_g_m3": 2.2,
+      "gaps": {
+        "heating_c": 0,
+        "venting_c": 0,
+        "humidity_deficit_g_m3": 0
+      }
+    },
+    {
+      "hour": 4,
+      "heating_c": 18.0,
+      "venting_c": 20.0,
+      "humidity_deficit_g_m3": 2.2,
+      "gaps": {
+        "heating_c": 0,
+        "venting_c": 0,
+        "humidity_deficit_g_m3": 0
+      }
+    },
+    {
+      "hour": 5,
+      "heating_c": 18.0,
+      "venting_c": 20.0,
+      "humidity_deficit_g_m3": 2.2,
+      "gaps": {
+        "heating_c": 0,
+        "venting_c": 0,
+        "humidity_deficit_g_m3": 0
+      }
+    },
+    {
+      "hour": 6,
+      "heating_c": 18.0,
+      "venting_c": 20.0,
+      "humidity_deficit_g_m3": 2.2,
+      "gaps": {
+        "heating_c": 0,
+        "venting_c": 0,
+        "humidity_deficit_g_m3": 0
+      }
+    },
+    {
+      "hour": 7,
+      "heating_c": 18.0,
+      "venting_c": 20.0,
+      "humidity_deficit_g_m3": 2.2,
+      "gaps": {
+        "heating_c": 0,
+        "venting_c": 0,
+        "humidity_deficit_g_m3": 0
+      }
+    },
+    {
+      "hour": 8,
+      "heating_c": 18.0,
+      "venting_c": 20.0,
+      "humidity_deficit_g_m3": 2.1,
+      "gaps": {
+        "heating_c": 0,
+        "venting_c": 0,
+        "humidity_deficit_g_m3": 0
+      }
+    },
+    {
+      "hour": 9,
+      "heating_c": 19.0,
+      "venting_c": 21.0,
+      "humidity_deficit_g_m3": 2.1,
+      "gaps": {
+        "heating_c": 0,
+        "venting_c": 0,
+        "humidity_deficit_g_m3": 0
+      }
+    },
+    {
+      "hour": 10,
+      "heating_c": 20.0,
+      "venting_c": 22.0,
+      "humidity_deficit_g_m3": 2.3,
+      "gaps": {
+        "heating_c": 0,
+        "venting_c": 0,
+        "humidity_deficit_g_m3": 0
+      }
+    },
+    {
+      "hour": 11,
+      "heating_c": 20.95,
+      "venting_c": 22.95,
+      "humidity_deficit_g_m3": 2.7,
+      "gaps": {
+        "heating_c": 0,
+        "venting_c": 0,
+        "humidity_deficit_g_m3": 0
+      }
+    },
+    {
+      "hour": 12,
+      "heating_c": 21.6,
+      "venting_c": 23.6,
+      "humidity_deficit_g_m3": 2.8,
+      "gaps": {
+        "heating_c": 0,
+        "venting_c": 0,
+        "humidity_deficit_g_m3": 0
+      }
+    },
+    {
+      "hour": 13,
+      "heating_c": 21.6,
+      "venting_c": 23.6,
+      "humidity_deficit_g_m3": 2.9,
+      "gaps": {
+        "heating_c": 0,
+        "venting_c": 0,
+        "humidity_deficit_g_m3": 0
+      }
+    },
+    {
+      "hour": 14,
+      "heating_c": 21.4,
+      "venting_c": 23.4,
+      "humidity_deficit_g_m3": 2.8,
+      "gaps": {
+        "heating_c": 0,
+        "venting_c": 0,
+        "humidity_deficit_g_m3": 0
+      }
+    },
+    {
+      "hour": 15,
+      "heating_c": 21.2,
+      "venting_c": 23.2,
+      "humidity_deficit_g_m3": 2.8,
+      "gaps": {
+        "heating_c": 0,
+        "venting_c": 0,
+        "humidity_deficit_g_m3": 0
+      }
+    },
+    {
+      "hour": 16,
+      "heating_c": 20.7,
+      "venting_c": 22.7,
+      "humidity_deficit_g_m3": 2.8,
+      "gaps": {
+        "heating_c": 0,
+        "venting_c": 0,
+        "humidity_deficit_g_m3": 0
+      }
+    },
+    {
+      "hour": 17,
+      "heating_c": 19.9,
+      "venting_c": 21.9,
+      "humidity_deficit_g_m3": 2.6,
+      "gaps": {
+        "heating_c": 0,
+        "venting_c": 0,
+        "humidity_deficit_g_m3": 0
+      }
+    },
+    {
+      "hour": 18,
+      "heating_c": 18.4,
+      "venting_c": 20.4,
+      "humidity_deficit_g_m3": 2.4,
+      "gaps": {
+        "heating_c": 0,
+        "venting_c": 0,
+        "humidity_deficit_g_m3": 0
+      }
+    },
+    {
+      "hour": 19,
+      "heating_c": 17.0,
+      "venting_c": 19.0,
+      "humidity_deficit_g_m3": 2.2,
+      "gaps": {
+        "heating_c": 0,
+        "venting_c": 0,
+        "humidity_deficit_g_m3": 0
+      }
+    },
+    {
+      "hour": 20,
+      "heating_c": 17.1,
+      "venting_c": 19.1,
+      "humidity_deficit_g_m3": 2.1,
+      "gaps": {
+        "heating_c": 0,
+        "venting_c": 0,
+        "humidity_deficit_g_m3": 0
+      }
+    },
+    {
+      "hour": 21,
+      "heating_c": 18.0,
+      "venting_c": 20.0,
+      "humidity_deficit_g_m3": 2.1,
+      "gaps": {
+        "heating_c": 0,
+        "venting_c": 0,
+        "humidity_deficit_g_m3": 0
+      }
+    },
+    {
+      "hour": 22,
+      "heating_c": 18.0,
+      "venting_c": 20.0,
+      "humidity_deficit_g_m3": 2.1,
+      "gaps": {
+        "heating_c": 0,
+        "venting_c": 0,
+        "humidity_deficit_g_m3": 0
+      }
+    },
+    {
+      "hour": 23,
+      "heating_c": 18.0,
+      "venting_c": 20.0,
+      "humidity_deficit_g_m3": 2.2,
+      "gaps": {
+        "heating_c": 0,
+        "venting_c": 0,
+        "humidity_deficit_g_m3": 0
+      }
+    }
+  ]
+}
