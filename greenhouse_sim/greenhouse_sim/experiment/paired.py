@@ -434,7 +434,10 @@ def _run_in_workers(
                     continue
                 written[numbered.number] = record
                 said(numbered.ended(record))
-                if failure is None:
+            # Each episode that ended seen first, so that none starts after a
+            # failure among them, whatever their order.
+            if failure is None:
+                for _ in ended:
                     start_next()
     if failure is not None:
         raise failure

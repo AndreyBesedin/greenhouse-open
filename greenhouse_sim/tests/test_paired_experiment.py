@@ -9,6 +9,7 @@ import json
 import re
 import sys
 from collections.abc import Iterator
+from concurrent import futures
 from pathlib import Path
 from typing import Any, Final
 
@@ -288,6 +289,33 @@ def test_an_episode_failing_in_its_worker_stops_the_experiment_naming_it(
         ("deliveries", "1.jsonl"),
     ):
         assert [path.name for path in (tmp_path / "out" / folder).iterdir()] == [written]
+
+
+def test_no_episode_starts_after_a_failure_among_those_that_ended_together(
+    simulator: Simulator, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Episode 0 ends well and episode 1 fails, seen together, the runner
+    made to wait for every episode running: none starts after them, though
+    episode 0 is seen first."""
+    together = {
+        **EXPERIMENT,
+        "policies": [
+            {"factory": "experiment_support:Doors", "settings": {"level": 0.5}},
+            {"factory": "experiment_support:Nowhere"},
+        ],
+    }
+
+    def every_one(running: Any, return_when: str) -> Any:
+        return futures.wait(running, return_when=futures.ALL_COMPLETED)
+
+    monkeypatch.setattr("greenhouse_sim.experiment.paired.wait", every_one)
+    with pytest.raises(EpisodeFailed) as failed:
+        run_experiment(
+            simulator, json.dumps(together).encode(), tmp_path / "out", said=print, jobs=2
+        )
+
+    assert failed.value.number == 1
+    assert [path.name for path in (tmp_path / "out" / "episodes").iterdir()] == ["0.json"]
 
 
 def test_more_than_one_job_is_refused_on_a_simulator_its_workers_would_not_make(
