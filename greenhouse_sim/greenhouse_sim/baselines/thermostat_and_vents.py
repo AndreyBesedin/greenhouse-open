@@ -30,26 +30,23 @@ a level changes. Its numbers are its settings, each with its default
 (`ThermostatAndVentsSettings`). It draws nothing, so it takes no seed.
 """
 
-from collections.abc import Iterable
 from datetime import datetime
 from typing import Annotated, Final, Self
 
 from greenhouse_protocol.actions import SetLevel
-from greenhouse_protocol.authorisation import Grant
 from greenhouse_protocol.budget import InformationBudget
 from greenhouse_protocol.context import (
     SECONDS_PER_DAY,
     CapabilityContext,
     DeviceControl,
-    SourceKind,
     TimeOfDay,
 )
 from greenhouse_protocol.contracts.policy import Decision, Delivery, Keep, PolicyIdentity, Revise
 from greenhouse_protocol.enums import ObservationType
-from greenhouse_protocol.observation import Observation
 from greenhouse_protocol.plan import Asap, PlannedAction
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveFloat, model_validator
 
+from greenhouse_sim.baselines.house import LatestReadings, devices_by_role, sensors_of
 from greenhouse_sim.units import HOUR_S, PERCENT
 
 # What each device does, as a context names it, in the order a device that
@@ -193,36 +190,31 @@ class ThermostatAndVents:
 
     def start(self, context: CapabilityContext, budget: InformationBudget) -> None:
         self._principal = context.principal
-        self._sensors = {observed: _sensors_of(context, observed) for observed in READS}
-        if not self._sensors[TEMPERATURE]:
+        sensors = {observed: sensors_of(context, observed) for observed in READS}
+        if not sensors[TEMPERATURE]:
             raise ValueError("the rule reads the house's air temperature: no sensor reads it")
-        self._devices: dict[str, tuple[DeviceControl, str]] = {}
-        for device in context.devices:
-            role = next((role for role in ROLES if role in device.does), None)
-            if role is None or not _may_set(context.grants, device.device_id):
-                continue
-            if role == DRIES and not self._sensors[HUMIDITY]:
-                continue
-            self._devices[device.device_id] = (device, role)
+        self._devices = {
+            device_id: (device, role)
+            for device_id, (device, role) in devices_by_role(context, ROLES).items()
+            if role != DRIES or sensors[HUMIDITY]
+        }
         self._levels = {device_id: device.low for device_id, (device, _) in self._devices.items()}
         self._changes = dict.fromkeys(self._devices, 0)
-        self._readings: dict[ObservationType, dict[str, Observation]] = {
-            observed: {} for observed in READS
-        }
+        self._readings = LatestReadings(sensors)
         self._start: datetime | None = None
         self._heating = self._venting = self._drying = False
 
     def decide(self, at: datetime, delivered: Delivery) -> Decision:
         if self._start is None:
             self._start = at
-        self._read(delivered.observations)
+        self._readings.read(delivered.observations)
         time_of_day_s = (at - self._start).total_seconds() % SECONDS_PER_DAY
         by_day = self.settings.by_day(time_of_day_s)
-        reads_c = self._mean(TEMPERATURE)
+        reads_c = self._readings.mean(TEMPERATURE)
         if reads_c is not None:
             self._heating = self.settings.heating_at(reads_c, self._heating, by_day)
             self._venting = self.settings.venting_at(reads_c, self._venting, by_day)
-        reads_pct = self._mean(HUMIDITY)
+        reads_pct = self._readings.mean(HUMIDITY)
         if reads_pct is not None:
             self._drying = self.settings.drying_at(reads_pct, self._drying)
         actions = []
@@ -245,28 +237,6 @@ class ThermostatAndVents:
     def stop(self) -> None:
         self._heating = self._venting = self._drying = False
 
-    def _read(self, observations: Iterable[Observation]) -> None:
-        """Keeps the latest reading of each of its sensors, by when it was
-        taken, whatever order they were delivered in."""
-        for reading in observations:
-            sensor = reading.sensor_id
-            kept = self._readings.get(reading.observation_type)
-            if (
-                sensor is None
-                or kept is None
-                or sensor not in self._sensors[reading.observation_type]
-            ):
-                continue
-            last = kept.get(sensor)
-            if last is None or reading.timestamp >= last.timestamp:
-                kept[sensor] = reading
-
-    def _mean(self, observed: ObservationType) -> float | None:
-        """The mean of the latest reading of each of its sensors of one
-        quantity; none if none has read yet."""
-        values = [reading.value for reading in self._readings[observed].values()]
-        return sum(values) / len(values) if values else None
-
     def _wanted(self, device: DeviceControl, role: str) -> float:
         """The level a device is to stand at from now, within its range:
         full while its loop is on, the vents at their settings' level, and
@@ -282,19 +252,3 @@ class ThermostatAndVents:
         if role == OPENS:
             return min(max(self.settings.vents_open_to, device.low), device.high)
         return device.high
-
-
-def _sensors_of(context: CapabilityContext, observed: ObservationType) -> frozenset[str]:
-    """The house's sensors of one quantity, by their ids: those that
-    observe it, an outside one's being a type of its own."""
-    return frozenset(
-        source.source_id
-        for source in context.sources
-        if source.kind == SourceKind.SENSOR
-        and any(quantity.observation_type == observed for quantity in source.quantities)
-    )
-
-
-def _may_set(grants: Iterable[Grant], device_id: str) -> bool:
-    """Whether a principal with `grants` may set a device's level."""
-    return any(grant.allows(SetLevel(device_id=device_id, level=0.0)) for grant in grants)

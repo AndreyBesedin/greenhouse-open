@@ -234,6 +234,53 @@ def delivered_between(
     return [o for o in observed if (o.delivered_at or o.timestamp) > after], run_id
 
 
+def readings_taken(
+    simulator: Simulator,
+    run: RunRequest,
+    from_s: float,
+    through_s: float,
+    *,
+    every_s: float | None = None,
+    named: str | None = None,
+    stop: threading.Event | None = None,
+) -> list[Observation]:
+    """Every reading a run's point sensors take from `from_s` through
+    `through_s`, however late each is delivered, taken every `every_s` (all
+    if None), as `delivered_between` gives them: each the reading the whole
+    log has of its sample. A stepped playback works its day out so, as far
+    as its clock needs, and no further. Stopped as `delivered_between` is."""
+    scenario_id = run.scenario_id
+    config = with_weather(
+        scenario(simulator.catalogue, scenario_id), run.weather_name(simulator.catalogue)
+    )
+    point_sensors = _point_sensors(simulator.catalogue, scenario_id, run.layout or DEFAULT_LAYOUT)
+    air_at, run_id = air_through_a_run(simulator, run)
+    if stop is not None:
+        air_at = _until_stopped(air_at, stop)
+    return observe(
+        point_sensors,
+        air_at,
+        through_s,
+        start=run_start(simulator.catalogue, scenario_id),
+        greenhouse_id=config.greenhouse_id,
+        run_id=named or run_id,
+        seed=config.random_seed,
+        weather_at=_weather_at(
+            simulator.catalogue, scenario_id, run.weather_name(simulator.catalogue)
+        ),
+        from_s=from_s,
+        every_s=every_s,
+        whenever_delivered=True,
+    )
+
+
+def latest_delivery_s(simulator: Simulator, run: RunRequest) -> float:
+    """The most any of a run's point sensors' readings is delivered after
+    its sample is taken, in seconds."""
+    sensors = _point_sensors(simulator.catalogue, run.scenario_id, run.layout or DEFAULT_LAYOUT)
+    return max((sensor.imperfections.latency_s for sensor in sensors), default=0.0)
+
+
 def _until_stopped(air_at: AirAt, stop: threading.Event) -> AirAt:
     """`air_at`, raising `Stopped` once `stop` is set rather than working
     another moment out."""

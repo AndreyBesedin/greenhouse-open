@@ -387,19 +387,29 @@ def _example(name: str) -> ModuleType:
     return module
 
 
+# Each packaged baseline's fidelity: the conventional controller adapts
+# GreenLight's controls and the economic controller its paper; the rest are
+# the repository's own rules.
+FIDELITY: Final = {
+    "controller_loops": "own_rule",
+    "economic_nmpc": "adapted",
+    "katzin_2021_controls": "adapted",
+    "naive_heating": "own_rule",
+    "nothing_on": "own_rule",
+    "thermostat_and_vents": "own_rule",
+}
+
+# The references' information; every other baseline is matched.
+INFORMATION: Final = {"controller_loops": "privileged", "economic_nmpc": "oracle"}
+
+
 def test_each_baselines_provenance_names_the_policy_its_factory_makes() -> None:
     """Each packaged file validates, is named for its baseline, and names
     the policy its factory makes from its parameters: its identity and its
-    cadence; each an own rule given what every matched policy is, but the
-    house's own controller, a privileged reference, and the published
-    economic controller, adapted and an oracle."""
-    assert [p.name for p in packaged_provenances()] == [
-        "controller_loops",
-        "economic_nmpc",
-        "naive_heating",
-        "nothing_on",
-        "thermostat_and_vents",
-    ]
+    cadence. Each is matched, but the house's own controller, a privileged
+    reference, and the published economic controller, an oracle; an own
+    rule's source is its module."""
+    assert [p.name for p in packaged_provenances()] == list(FIDELITY)
     for described in packaged_provenances():
         made = PolicyEntry(factory=described.factory, settings=_settings(described)).make()
         cadence = {p.name: p.value for p in described.parameters}["decide_every_s"]
@@ -409,15 +419,10 @@ def test_each_baselines_provenance_names_the_policy_its_factory_makes() -> None:
             described.version,
         )
         assert made.decide_every_s == cadence
-        if described.name == "economic_nmpc":
-            assert (described.fidelity, described.information) == ("adapted", "oracle")
-            continue
-        # Each an own rule, matched, but the house's own controller, a
-        # privileged reference.
-        privileged = described.name == "controller_loops"
-        assert described.fidelity == "own_rule"
-        assert described.information == ("privileged" if privileged else "matched")
-        assert (REPOSITORY / described.source.section).is_file()
+        assert described.fidelity == FIDELITY[described.name]
+        assert described.information == INFORMATION.get(described.name, "matched")
+        if described.fidelity == "own_rule":
+            assert (REPOSITORY / described.source.section).is_file()
 
 
 def test_each_baselines_reference_test_exists() -> None:

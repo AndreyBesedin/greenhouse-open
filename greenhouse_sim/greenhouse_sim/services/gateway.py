@@ -250,6 +250,10 @@ class RunExecutor:
         self._crew = crew
         self._held: dict[str, _Held] = {}
         self._reports: list[ExecutionReport] = []
+        # Its plan, as last made, until an action is given or revoked: a
+        # stepped playback asks for it at every step, and an episode's plan
+        # holds every action its policy has given.
+        self._plan: RunPlan | None = None
 
     def seconds(self, instant: datetime) -> float:
         """An instant as seconds from the run's start."""
@@ -329,6 +333,7 @@ class RunExecutor:
         self._held[assignment.assignment_id] = _Held(
             assignment, given=len(self._held), refusal=refusal
         )
+        self._plan = None
         if refusal is None:
             self._work_again_from(at)
 
@@ -339,6 +344,7 @@ class RunExecutor:
         if held.finished:
             return Revocation.FINISHED
         held.revoked = True
+        self._plan = None
         if held.refusal is None:
             self._work_again_from(self.seconds(held.assignment.at))
         return Revocation.REVOKED
@@ -421,14 +427,17 @@ class RunExecutor:
     def plan(self) -> RunPlan:
         """The plan its run is worked out under: every action given and not
         revoked or to be refused, each at its moment, in the order they
-        apply at one moment."""
-        given = sorted(self._given(), key=_in_order)
-        return RunPlan(
-            actions=tuple(
-                PlannedAt(at_s=self.seconds(held.assignment.at), action=held.assignment.action)
-                for held in given
+        apply at one moment. Made again only once an action is given or
+        revoked."""
+        if self._plan is None:
+            given = sorted(self._given(), key=_in_order)
+            self._plan = RunPlan(
+                actions=tuple(
+                    PlannedAt(at_s=self.seconds(held.assignment.at), action=held.assignment.action)
+                    for held in given
+                )
             )
-        )
+        return self._plan
 
     def _given(self) -> list[_Held]:
         """Every action given, and not revoked or to be refused."""
