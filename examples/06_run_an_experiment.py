@@ -38,13 +38,8 @@ from greenhouse_protocol.contracts.policy import Delivery, Revise
 from greenhouse_protocol.experiment import Condition, EpisodeRecord, delivered
 from greenhouse_protocol.outcome import ActionOutcome, OutcomeStatus
 from greenhouse_protocol.plan import Principal, PrincipalKind
-from greenhouse_sim.experiment.paired import (
-    DELIVERIES,
-    EPISODES,
-    Experiment,
-    ExperimentPolicy,
-    run_experiment,
-)
+from greenhouse_sim.evaluation.experiment_directory import DELIVERIES, EPISODES
+from greenhouse_sim.experiment.paired import Experiment, ExperimentPolicy, run_experiment
 from greenhouse_sim.services.simulator import Simulator
 
 SCENARIO: Final = "climate_box"

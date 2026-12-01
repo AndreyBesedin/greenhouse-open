@@ -26,6 +26,10 @@ see, its parameters, what it reads and gives, and its reference test.
   conventional controller's rules driven by the setpoints AGC4's Reference
   compartment was run at, by hour of the day, from a table derived from
   the dataset and packaged beside it (P25.8).
+- `controller_loops`: a privileged reference, not a baseline to rank: a
+  policy that keeps everything, run on a benchmark's reference scenario,
+  so that the house's own controller's loops, reading its true air, run
+  it (P25.7).
 
 What they read of the house, and the devices they may set, they find
 through `house`.

@@ -2,17 +2,25 @@
 records again (P25.3):
 
     python -m greenhouse_sim.experiment run experiment.json --out results/
+        --jobs 8
     python -m greenhouse_sim.experiment check results/episodes/3.json
     python -m greenhouse_sim.experiment score results/
 
 Each takes `--authorisation FILE`, who may do what on the runs (decision
 0052), by default the local operator's alone: a policy's principal that
 acts needs a grant, and a check or a score needs the one its run was
-given. `check` exits 1 when its digest is not the record's, or the record
-cannot be read as one, saying why. `score` scores each record whose
-episode replays to its digest, says of each other why it is not scored,
-and exits 1 if any is not. `run` and `score` take `--benchmark FILE`, the
-file of the benchmark an experiment names when it is not packaged.
+given. `run --jobs N` runs up to N episodes at once, each in a process of
+its own given that authorisation, by default one; the records and scores
+it writes are those of one job, but for the decisions' times on the
+runner's timer (`experiment.paired`). An episode that fails stops it: no
+other starts, those running end and are written, and it exits 1 with the
+worker's traceback, naming the episode. `check` exits 1 when its digest is
+not the record's, or the record cannot be read as one, saying why. `score`
+scores each record whose episode replays to its digest, says of each other
+why it is not scored, and exits 1 if any is not. `run` and `score` take
+`--benchmark FILE`, the file of the benchmark an experiment names when it
+is not packaged. A report on experiments run on a benchmark is the
+evaluation's: `python -m greenhouse_sim.evaluation report` (P25.10).
 """
 
 import argparse
@@ -60,6 +68,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     run.add_argument("experiment", type=Path)
     run.add_argument("--out", type=Path, required=True, help="a directory, new or empty")
     run.add_argument("--benchmark", type=Path, help=BENCHMARK_HELP)
+    run.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        help="how many episodes run at once, each in a process of its own; by default one",
+    )
     check = commands.add_parser("check", help="run a record's episode again and compare")
     check.add_argument("record", type=Path)
     score = commands.add_parser(
@@ -77,7 +91,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         with Simulator(authorisation=authorisation) as simulator:
             if args.command == "run":
                 run_experiment(
-                    simulator, args.experiment.read_bytes(), args.out, benchmarks=_given(args)
+                    simulator,
+                    args.experiment.read_bytes(),
+                    args.out,
+                    benchmarks=_given(args),
+                    jobs=args.jobs,
                 )
                 return 0
             if args.command == "score":

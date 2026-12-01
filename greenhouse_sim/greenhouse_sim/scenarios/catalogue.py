@@ -166,6 +166,13 @@ class Catalogue:
             registered = list(self._registered)
         return self._packaged.ids() + registered
 
+    def packaged_alone(self) -> bool:
+        """Whether it knows the packaged scenarios alone, as a simulator's
+        made afresh does: none registered with it, and none configured
+        otherwise."""
+        with self._lock:
+            return self._packaged is PACKAGED and not self._registered
+
     def register(self, config: ScenarioConfig) -> CatalogueEntry:
         """Know `config` as a scenario of this simulator's, by its
         greenhouse's identifier, and answer it as it is known. The same
