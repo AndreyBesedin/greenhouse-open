@@ -88,7 +88,8 @@ from greenhouse_protocol.plan import Plan, PlannedAction, Principal
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 from greenhouse_sim.domain.parts import Part
-from greenhouse_sim.services.forecasts import PERSISTENCE, Forecaster
+from greenhouse_sim.experiment.oracles import forecasters_for
+from greenhouse_sim.services.forecasts import Forecaster
 from greenhouse_sim.services.playback import CONSUMER_CADENCE_S, Playback
 from greenhouse_sim.services.policy_port import RunPolicyPort
 from greenhouse_sim.services.runs import RunRequest, started_duration_s, started_weather
@@ -96,7 +97,7 @@ from greenhouse_sim.services.scenario_files import file_digest
 from greenhouse_sim.services.scenarios import DEFAULT_WEATHER, run_manifest, scenario
 from greenhouse_sim.services.simulator import Simulator
 from greenhouse_sim.services.system import software
-from greenhouse_sim.services.weather import SERIES_EVERY_S, series_sha256
+from greenhouse_sim.services.weather import SERIES_EVERY_S, run_weather_at, series_sha256
 
 # The plan an episode's policy steers by, unless it is named otherwise.
 PLAN_ID: Final = "policy"
@@ -266,11 +267,13 @@ def run_episode(
     episode: Episode,
     *,
     timer: Callable[[], float] = time.perf_counter,
-    forecasters: Sequence[Forecaster] = (PERSISTENCE,),
+    forecasters: Sequence[Forecaster] | None = None,
 ) -> EpisodeSummary:
     """Runs `episode` on a run of its own of the simulator's: see the
     module. `timer` measures each decision's time against its budget, and
-    `forecasters` are the providers its budget may name. A condition is
+    `forecasters` are the providers its budget may name: by default, those
+    the simulator has of the providers its budget names, persistence and
+    the weather to come (`oracles.forecasters_for`). A condition is
     checked as a run started from it is: a weather the simulator does not
     have, or one named with a mark, is refused, as are more days than its
     scenario's."""
@@ -283,7 +286,7 @@ def record_episode(
     *,
     place: records.EpisodePlace | None = None,
     timer: Callable[[], float] = time.perf_counter,
-    forecasters: Sequence[Forecaster] = (PERSISTENCE,),
+    forecasters: Sequence[Forecaster] | None = None,
     kept: Callable[[Delivery], None] | None = None,
 ) -> records.EpisodeRecord:
     """Runs `episode` as `run_episode` does, and gives its record
@@ -315,7 +318,7 @@ def carry_out_episode(
     *,
     place: records.EpisodePlace | None = None,
     timer: Callable[[], float] = time.perf_counter,
-    forecasters: Sequence[Forecaster] = (PERSISTENCE,),
+    forecasters: Sequence[Forecaster] | None = None,
     kept: Callable[[Delivery], None] | None = None,
 ) -> EpisodeCarriedOut:
     """Runs `episode` and gives its record, as `record_episode` does, and
@@ -372,7 +375,7 @@ def _play(
     simulator: Simulator,
     episode: Episode,
     timer: Callable[[], float],
-    forecasters: Sequence[Forecaster],
+    forecasters: Sequence[Forecaster] | None,
     kept: Callable[[Delivery], None] | None = None,
 ) -> _Played:
     condition = episode.condition
@@ -399,6 +402,8 @@ def _play(
             f" decide every {episode.cadence.least_s:g} to {episode.cadence.most_s:g} s"
         )
     moments = _decision_moments(policy.decide_every_s, episode.end_s, played.end_s)
+    if forecasters is None:
+        forecasters = _forecasters(simulator, episode, played)
     port = RunPolicyPort(
         played,
         episode.principal,
@@ -466,6 +471,21 @@ def _play(
         digest=digest.hexdigest(),
     )
     return _Played(summary, played, policy.decide_every_s, tuple(trace))
+
+
+def _forecasters(
+    simulator: Simulator, episode: Episode, played: Playback
+) -> tuple[Forecaster, ...]:
+    """The forecasters the simulator has of those the episode's budget
+    names, for its run: its weather, its seed's mark and all, through its
+    end."""
+    seeded = RunRequest(
+        episode.scenario_id, weather=played.weather or DEFAULT_WEATHER, seed=played.seed
+    )
+    weather_at = run_weather_at(
+        simulator.catalogue, episode.scenario_id, seeded.weather_name(simulator.catalogue)
+    )
+    return forecasters_for(episode.budget, weather_at, played.end_s)
 
 
 def _delivered_logs(delivered: Delivery) -> records.DeliveredLogs:

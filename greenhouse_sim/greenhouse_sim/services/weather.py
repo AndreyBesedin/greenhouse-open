@@ -12,6 +12,7 @@ its climate is.
 
 import hashlib
 import math
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Final
 
@@ -77,6 +78,15 @@ def _under(catalogue: Scenarios, scenario_id: str, weather: str | None) -> Scena
         scenario(catalogue, scenario_id),
         SceneChanges(weather=weather or DEFAULT_WEATHER),
     )
+
+
+def run_weather_at(
+    catalogue: Scenarios, scenario_id: str, weather: str | None = None
+) -> Callable[[float], WeatherState]:
+    """The weather a scenario's run is under, on the run's clock: its own,
+    or a preset's, its seed's mark and all, as the run's weather station and
+    house read it."""
+    return _under(catalogue, scenario_id, weather).run_weather().at
 
 
 def at_a_moment(
