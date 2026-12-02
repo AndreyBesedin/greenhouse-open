@@ -42,6 +42,7 @@ call for that is not part of the packages: nothing in `greenhouse_sim`,
   runs: its experiments, settings, comparator and conditions, how it runs,
   what is kept, and what happens if something goes wrong; beside it, the
   same policies' runs on the benchmark's tuning conditions with their
-  report, and the held-out run's report, as written, once it has run.
+  report, and the held-out run's report, as written, with the time it took
+  and what it shows.
 
 The memos that plan this work are in [`docs/research/`](../docs/research/README.md).
