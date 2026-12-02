@@ -125,6 +125,45 @@ the least heat but is outside the night band on every condition (above).
   and counted in the report (`decisions-skipped`); it is no reason to run
   again.
 
+## The run
+
+Written after the run; everything above is as merged before it, at
+7f89f80c, which ran it.
+
+It ran as stated, from that commit, on one machine, the three experiments
+at once, 20, 4 and 4 episodes at a time, in 1 hour 21 minutes from its
+start to its last episode: the matched policies' experiment 66 minutes,
+the privileged reference's 9 and the economic controller's 81; the report
+took 13 s more. Its records are 1.06 GB, the matched policies' 798 MB,
+the economic controller's 256 MB and the privileged reference's 1.4 MB,
+none of them stored. Its report is
+[`held_out/report/report.md`](held_out/report/report.md), as written.
+
+Nothing went wrong: no episode was stopped or failed, so each of the 70
+ran once. No decision was skipped, every action given was carried out,
+and every decision was given readings. The economic controller's slowest
+decision took 7.0 s of its 10 s.
+
+On these ten conditions, at the stated prices, the conventional
+controller (P3) has the lowest priced score of the matched policies,
+1.33 EUR m⁻² on average, and the grower's proxy (P4) the next, 1.36: the
+interval of their difference, −0.09 to 0.14, holds zero, and at half the
+penalty prices the proxy ranks first. The proxy gives 3.4 MJ m⁻² less
+heat (3.0 to 3.7) and is longer outside the day band, by 4.5 K·h (1.1 to
+7.5): it meets the day's tolerance on none of the conditions, the
+controller on eight. The thermostat's priced score (P2) is above the
+controller's, by 0.29 (0.07 to 0.50): it gives 6.9 MJ m⁻² less heat but
+is outside the night band on nine conditions of ten. On the tuning
+conditions the proxy ranked first and the thermostat's difference held
+zero; on the held-out ones, neither holds.
+
+The privileged reference's priced score is the lowest of all, 1.01, and
+it is outside the band 2.3 hours on average. The economic
+controller gives the least heat, 31.0 MJ m⁻², against the conventional
+controller's 43.1, and is outside the night band on every condition, by
+13.9 to 19.6 K·h, as on the tuning conditions. The crop model predicts no
+harvest within the 7 days for any policy.
+
 ## What the result shows, and what it does not
 
 How each policy did in this simulator's benchmark greenhouse, on ten
