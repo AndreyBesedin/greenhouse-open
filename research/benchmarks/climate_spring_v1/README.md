@@ -4,7 +4,7 @@ What runs on `climate-spring` version 1's held-out conditions, how, and
 what is kept: stated here and merged before the run, so that nothing in
 it is chosen from its results (P25.11, decision 0081). The run happens
 once. Its report is committed as written beside this statement, with the
-time it took and its size.
+time it took; everything else it writes is reproduced, not stored.
 
 ## The benchmark
 
@@ -90,10 +90,10 @@ The same policies, with the same settings, on the benchmark's four tuning
 conditions, seeds 1 to 4: the files in [`tuning/`](tuning/), run from
 `main` at c8916c01 on one machine, the three experiments at once (20, 4
 and 4 episodes at a time), in 38 minutes. Their report is
-[`tuning/report/report.md`](tuning/report/report.md), as written, and each
-episode's scores are beside it. No decision was skipped, every action
-given was carried out, and every decision was given readings. The 28
-records are those of an earlier run of the same files, digest for digest.
+[`tuning/report/report.md`](tuning/report/report.md), as written. No
+decision was skipped, every action given was carried out, and every
+decision was given readings. The 28 records are those of an earlier run of
+the same files, digest for digest.
 
 On these conditions, at the stated prices, the grower's proxy has the
 lowest priced score of the matched policies, and the interval of the
@@ -103,12 +103,15 @@ the least heat but is outside the night band on every condition (above).
 
 ## What is kept
 
-- In this directory, as written: the report (`report.md` and
-  `report.json`), each episode's scores, and the time the run took and the
-  size of what it wrote.
-- Every record's SHA-256, in the report. The records, some 1 GB, stay out
-  of the repository; each replays to its digest with
-  `python -m greenhouse_sim.experiment check`.
+- In this directory: the report, `report.md`, as written, and the time
+  the run took.
+- In the report: every record's SHA-256, each experiment file's, the
+  benchmark's and the commit that ran it.
+- Nothing else the run writes is stored: the records (some 1 GB), each
+  episode's scores and the report's JSON are reproduced from that commit,
+  these files and the commands above. Each record replays to its digest
+  with `python -m greenhouse_sim.experiment check`, and
+  `python -m greenhouse_sim.experiment score` scores it again.
 
 ## If something goes wrong
 

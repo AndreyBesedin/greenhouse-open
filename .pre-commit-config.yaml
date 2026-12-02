@@ -5,13 +5,9 @@ repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
-      # A benchmark's run is committed as its runner and report wrote it:
-      # its scores and its report are left byte for byte.
       - id: trailing-whitespace
         args: [--markdown-linebreak-ext=md]
-        exclude: &written-out ^research/benchmarks/[^/]+/[^/]+/(report/|[^/]+/scores/)
       - id: end-of-file-fixer
-        exclude: *written-out
       - id: check-yaml
       - id: check-json
       - id: check-toml
