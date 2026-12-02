@@ -1,8 +1,8 @@
 # P26: Crops grown by area, charted and grown plant by plant
 
 **Status:** proposed, in progress (P26.1 is done): the steps below, with
-[decision 0083](../decisions/0083-a-crop-grown-by-area-is-charted-and-may-grow-on-each-plants-spot.md).
-Part of the [simulator roadmap](README.md).
+[decision 0083](../decisions/0083-a-crop-grown-by-area-is-charted-and-may-grow-on-each-plants-spot.md),
+accepted with P26.1. Part of the [simulator roadmap](README.md).
 
 ## Goal
 
