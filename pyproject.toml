@@ -53,6 +53,9 @@ dev = [
     # research/reproductions/vanthoor_katzin solves its model with the solver
     # its reference solves it with.
     "scipy==1.18.1",
+    # research/benchmarks draws a benchmark run's figures from its report
+    # and its records.
+    "matplotlib==3.11.2",
 ]
 # What runs the workspace rather than in it, pinned here so that uv.lock
 # records it and Dependabot proposes its releases; `uv sync` leaves it out,
