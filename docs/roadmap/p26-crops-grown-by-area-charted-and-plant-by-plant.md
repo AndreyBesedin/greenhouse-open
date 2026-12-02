@@ -1,6 +1,6 @@
 # P26: Crops grown by area, charted and grown plant by plant
 
-**Status:** proposed: the steps below, with
+**Status:** proposed, in progress (P26.1 is done): the steps below, with
 [decision 0083](../decisions/0083-a-crop-grown-by-area-is-charted-and-may-grow-on-each-plants-spot.md).
 Part of the [simulator roadmap](README.md).
 
@@ -126,7 +126,7 @@ neither of them changes.
 
 | Step | Work | Accepted when | Status |
 | --- | --- | --- | --- |
-| P26.1 | **A crop grown by area, charted:** its model's charted quantities, the course's route, the summary's `crop_grown_by`, the viewer's panel, and the scene without its canopy volume (schema 18) | The TOMGRO and Vanthoor houses chart their course up to the moment shown; a day's values are the crop's at that day; a course to a day is the start of a course to a later one; no run id or digest moves | Proposed |
+| P26.1 | **A crop grown by area, charted:** its model's charted quantities, the course's route, the summary's `crop_grown_by`, the viewer's panel, and the scene without its canopy volume (schema 18) | The TOMGRO and Vanthoor houses chart their course up to the moment shown; a day's values are the crop's at that day; a course to a day is the start of a course to a later one; no run id or digest moves | Done: each area crop model declares what is charted, each quantity's key, name and unit, and reads it from a state, and its registration gives its name in words; `GET /api/scenarios/{id}/area_crop` answers a crop grown by area's course up to a moment (`area_crop.schema.json`): each row's values at each day's start with its area, the house's value, the rows' mean weighted by their areas, and the model's name; a crop grown plant by plant is not found there. An area crop keeps each day's start, so that a course to a day worked out already lives nothing again, and a new day lives its own steps alone: on `vanthoor_house` late in its season, a day asked again takes 4 ms and a new day's steps 23 to 34 ms, where each took about 4.4 s. The scenario list says how each crop is grown (`crop_grown_by`). The viewer's "Crop by area" panel, among a climate run's House panels, charts each quantity's house line through the days up to the moment drawn, over its rows' least to most, with the values then, labelled as the model's predictions; the scene draws no canopy, its schema 18. No run id or replay digest moves (#773) |
 | P26.2 | **A plant's spot, a scope:** the `plant` scope, chosen by the crop model's settings and in the run's identity; each spot's light at its position; `tomgro_plants` packaged | Given its row's drivers, each spot's state is its row's, value for value; runs on rows keep their ids and digests; `tomgro_plants` runs its season, and its spots' spread from the walls to the middle is reported | Proposed |
 | P26.3 | **TOMGRO's plant proxy:** drawn at each planting position from its state, per the model's plant, with the drawing's settings named | A proxy follows its state: taller with its nodes, its leaves by its leaf area, fruit from its first fruiting node and ripe in its mature fruit's share; it is marked as a proxy; a visual baseline holds it | Proposed |
 | P26.4 | The QA scenario below, run and recorded | Each step passes in the browser | Proposed |
