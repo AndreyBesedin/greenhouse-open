@@ -419,13 +419,16 @@ class _LiveDay:
     """The day a stepped playback has worked out only as far as its clock has
     needed (`step_to`), not to its end: its sensors' readings taken so far,
     whenever each is delivered, those taken at every moment up to
-    `taken_through_s`; and its crop's records. A change of the plan from a
+    `taken_through_s`; and its crop's records, with the crop actions they
+    were worked out with, `crop_assigned`. A change of the plan from a
     moment drops the readings taken from it, which are taken again under
     the plan as it is; and its crop's records, only if it comes before
     `crop_from_s`, the end of the last of the crop's steps that its walk
-    finds ended, before which the records depend on the air: its harvests
-    and crop actions are at the day's start, and the walk finds the crop as
-    those steps left it."""
+    finds ended, before which the records depend on the air, or if the
+    crop actions of the day are others: its harvests and crop actions are
+    at the day's start, and the walk finds the crop as those steps and
+    actions left it. One crop action done may let another that waits for
+    it be assigned at that same instant, a change at the day's start."""
 
     day: int
     through_s: float
@@ -433,6 +436,7 @@ class _LiveDay:
     taken_through_s: float
     crop: tuple[list[Observation], list[Event], list[CropActionDone]] | None = None
     crop_from_s: float = -math.inf
+    crop_assigned: tuple[Assignment, ...] = ()
 
 
 def delivered(record: Observation | Event) -> datetime:
@@ -1297,7 +1301,11 @@ class Playback:
             if self._stopped.is_set():
                 return False
             crop, crop_from = live.crop, live.crop_from_s
-            recrop = crop is None or (again is not None and again < crop_from)
+            recrop = (
+                crop is None
+                or tuple(assigned) != live.crop_assigned
+                or (again is not None and again < crop_from)
+            )
             if recrop:
                 walked, harvests = crop_records(self._simulator, run, day, self.start, self.run_id)
                 done: list[CropActionDone] = (
@@ -1357,6 +1365,7 @@ class Playback:
                     taken_through_s=through,
                     crop=crop,
                     crop_from_s=crop_from,
+                    crop_assigned=tuple(assigned),
                 )
             )
             if done and recrop:

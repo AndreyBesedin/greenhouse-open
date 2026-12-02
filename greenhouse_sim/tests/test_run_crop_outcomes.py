@@ -370,6 +370,51 @@ def test_a_crop_action_waiting_for_another_at_its_day_start_is_carried_out_after
     assert [str(ends[key].event_id) for key in ("lower", "look")] == made[len(delivered) :]
 
 
+def test_a_crop_action_waiting_for_another_is_carried_out_on_a_stepped_day_too(
+    played_on: Simulator, tmp_path: Path
+) -> None:
+    """The removal and the lowering that waits for it, at the run's second
+    day's start, its playback stepped into that day as an experiment steps
+    it (`step_to`), the day worked out only so far: the lowering, assigned
+    once the removal is done, is carried out at that instant too, and the
+    day's crop records are worked out again with it, as by whole days."""
+    played = Playback(played_on, SCENARIO, epochs=Epochs(tmp_path))
+    started = played.state()
+    day_1 = START + DAY
+    receipt = played.submit(
+        Plan(
+            plan_id="crop",
+            run_id=started.run_id,
+            epoch=started.epoch,
+            revision=1,
+            actions=(
+                PlannedAction(
+                    action_id="leaf", action=LEAF, timing=At(at=day_1), proposed_by=LOCAL_OPERATOR
+                ),
+                PlannedAction(
+                    action_id="lower",
+                    action=LOWERING,
+                    timing=At(at=day_1),
+                    after=("leaf",),
+                    proposed_by=LOCAL_OPERATOR,
+                ),
+            ),
+        )
+    )
+    assert receipt.accepted and receipt.refused == ()
+
+    played.step_to(DAY_S + 1800.0)
+    ends = {o.ref.action_id: o for o in played.plan("crop").outcomes}
+
+    assert {key: end.status for key, end in ends.items()} == dict.fromkeys(
+        ("leaf", "lower"), OutcomeStatus.EXECUTED
+    )
+    assert ends["leaf"].resolved_at == ends["lower"].resolved_at == day_1
+    assert isinstance(ends["lower"].effect, Lowered) and ends["lower"].effect.by_cm > 0
+    events = {event.event_id for event in played.events_after(0, ALL).records}
+    assert {ends[key].event_id for key in ("leaf", "lower")} <= events
+
+
 def _poll(played: Playback, after: int = FIRST_CURSOR) -> OutcomeBatch:
     """The outcomes of the run's actions written after `after`, by its clock."""
     return played.outcomes_after(after, ALL)[0]
