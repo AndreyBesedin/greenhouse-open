@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "groups": [
+    {
+      "group_id": "policies",
+      "principals": [
+        {
+          "kind": "policy",
+          "id": "climate_policy"
+        }
+      ],
+      "grants": [
+        {
+          "kinds": [
+            "set_level"
+          ],
+          "targets": {
+            "devices": [
+              "fan_left",
+              "fan_right",
+              "heater",
+              "roof_vent_1",
+              "roof_vent_2",
+              "roof_vent_3"
+            ],
+            "plants": null,
+            "targets": null
+          },
+          "on_behalf_of": [],
+          "manage_plans": false
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "principal": {
+    "kind": "policy",
+    "id": "climate_policy"
+  },
+  "end_s": 604800.0,
+  "conditions": [
+    {
+      "seed": 101
+    },
+    {
+      "seed": 102
+    },
+    {
+      "seed": 103
+    },
+    {
+      "seed": 104
+    },
+    {
+      "seed": 105
+    },
+    {
+      "seed": 106
+    },
+    {
+      "seed": 107
+    },
+    {
+      "seed": 108
+    },
+    {
+      "seed": 109
+    },
+    {
+      "seed": 110
+    }
+  ],
+  "compute_budget_s": 10.0,
+  "budget": {
+    "budget_id": "the-weather-to-come",
+    "forecasts": [
+      {
+        "provider_id": "weather-truth",
+        "version": "1",
+        "basis": "privileged",
+        "quantities": [
+          "outside_air_temperature_c",
+          "outside_barometric_pressure_hpa",
+          "outside_global_radiation_w_m2",
+          "outside_relative_humidity_pct",
+          "outside_wind_direction_deg",
+          "outside_wind_speed_m_s"
+        ],
+        "issued_every_s": 900.0,
+        "horizon_s": 21600.0,
+        "uncertainty": "none"
+      }
+    ],
+    "assets": [],
+    "full_state": false,
+    "oracle": true
+  },
+  "benchmark": {
+    "name": "climate-spring",
+    "version": 1,
+    "digest": "80bf2cab33524d5cf62cb6a37916c8b01052abaf7bdcf5e23e9959d00acbf6c6"
+  },
+  "experiment_id": "climate_spring_held_out_nmpc",
+  "scenario_id": "benchmark_greenhouse",
+  "reference": "economic-nmpc",
+  "policies": [
+    {
+      "factory": "greenhouse_sim.baselines.economic_nmpc:EconomicNmpc",
+      "settings": {
+        "house_model": "greenhouse_sim/greenhouse_sim/baselines/economic_nmpc.house.v1.json"
+      },
+      "files": [
+        "house_model"
+      ]
+    }
+  ]
+}

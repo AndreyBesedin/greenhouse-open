@@ -1,0 +1,84 @@
+{
+  "principal": {
+    "kind": "policy",
+    "id": "climate_policy"
+  },
+  "end_s": 604800.0,
+  "conditions": [
+    {
+      "seed": 101
+    },
+    {
+      "seed": 102
+    },
+    {
+      "seed": 103
+    },
+    {
+      "seed": 104
+    },
+    {
+      "seed": 105
+    },
+    {
+      "seed": 106
+    },
+    {
+      "seed": 107
+    },
+    {
+      "seed": 108
+    },
+    {
+      "seed": 109
+    },
+    {
+      "seed": 110
+    }
+  ],
+  "compute_budget_s": 10.0,
+  "budget": {
+    "budget_id": "observations_only",
+    "forecasts": [],
+    "assets": [],
+    "full_state": false,
+    "oracle": false
+  },
+  "benchmark": {
+    "name": "climate-spring",
+    "version": 1,
+    "digest": "80bf2cab33524d5cf62cb6a37916c8b01052abaf7bdcf5e23e9959d00acbf6c6"
+  },
+  "experiment_id": "climate_spring_held_out",
+  "scenario_id": "benchmark_greenhouse",
+  "policies": [
+    {
+      "factory": "greenhouse_sim.baselines.nothing_on:NothingOn"
+    },
+    {
+      "factory": "greenhouse_sim.baselines.naive_heating:NaiveHeating",
+      "settings": {
+        "on_below_c": 15.0,
+        "off_above_c": 17.0
+      }
+    },
+    {
+      "factory": "greenhouse_sim.baselines.thermostat_and_vents:ThermostatAndVents",
+      "settings": {
+        "heating_day_c": 19.0,
+        "heating_night_c": 16.0,
+        "venting_day_c": 25.0,
+        "venting_night_c": 19.0
+      }
+    },
+    {
+      "factory": "greenhouse_sim.baselines.katzin_2021_controls:Katzin2021Controls",
+      "settings": {
+        "day_sensor": "par_roof"
+      }
+    },
+    {
+      "factory": "greenhouse_sim.baselines.agc4_reference_setpoints:Agc4ReferenceSetpoints"
+    }
+  ]
+}
