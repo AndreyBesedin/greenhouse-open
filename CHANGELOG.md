@@ -13,6 +13,57 @@ Unreleased section holds the entries written here before that.
 
 ## Unreleased
 
+## 0.9.0 - 2026-12-02
+
+The first benchmark, `climate-spring` version 1, is packaged with its
+baselines, its references and its report (P25.4 to P25.10, decisions 0081
+and 0082). An experiment names the benchmark it runs on, and the runner
+refuses it where it departs from it. Five matched baselines carry their
+provenance: nothing on, a naive heater, a thermostat with vents, the
+conventional controller after GreenLight's lines, and a grower's practice,
+AGC4's setpoints, as a proxy. Beside them are the house's own controller as
+the privileged reference, and the economic controller of Panagopoulos et al.
+(2025), given the weather to come, as the oracle reference, its solver in
+the optional extra `nmpc`. The report gives paired differences with their
+intervals, feasibility, heat against time outside the band, and the priced
+ranking; the benchmark's first result, on its held-out conditions, is in
+`research/benchmarks/climate_spring_v1/` (P25.11). An experiment's episodes
+run in parallel, and far faster when a policy revises its plan often. A
+house's described cover gives the house's air its glass's U and the sunlight
+what it passes, and a third model of the house's air, `vanthoor`, reads it
+(P24.2, P24.3). A crop grown by area is charted day by day, not drawn
+(P26.1, decision 0083). What breaks: the capability context is at version 2,
+which a reader of version 1 refuses; the scene's schema is 18, which a
+viewer built for 17 refuses; a checkpoint of the TOMGRO or Vanthoor house
+downloaded before is refused on upload; and a scenario that gives the house
+air's glazing U beside a described cover is refused. Run ids, replay digests
+and other checkpoints do not change, and an episode's record written by
+0.8.0 replays to its digest.
+
+- `greenhouse-sim`: a house's described cover gives `grid` and `whole_house` their glass's U, wall by wall and over the roof, and the sunlight what it passes of the sun and the sky. A scenario that gives the house air's `glazing_u_w_m2k` beside a cover is refused, naming both (decision 0080). (#762)
+- `greenhouse-sim`: under a described cover, the sunlight's diffuse sky passes each wall's and the roof's own sheet, for the share of the sky the floor sees through each. Before, it passed the roof's sheet alone. (#768)
+- viewer: the setup builder says under each greyed button why it cannot be used, each of the draft's errors in full and an identifier a kept draft has. It says under the button pressed why the simulator refused a save, run, start, draft, copy, open or import. The first form and the copy of a scenario's house refuse a kept draft's identifier at its field, before drafting. The first form says at each field what the simulator refused of it. (#769)
+- `greenhouse-sim`: the whole house no longer works out the grid's air flow it does not use. A long run with a heater that changes level often runs several times faster and in a fraction of the memory: an 11-day comparison window went from 362 s and 11.9 GB to 73 s and 0.38 GB. Its air is the same to the last digit. (#770)
+- `greenhouse-sim`: a third model of the house's air, `vanthoor`, chosen in a manifest's `models.house_air`. The house's air is one volume beside its cover's two layers for each glass and the sky, after Vanthoor (2011) as GreenLight 2.0.7 writes it. It reads the described cover's sheets, or single glass, and refuses a configured glazing U beside it. Its checkpoints keep the cover's layers as the house air's model state. Runs of `grid` and `whole_house` scenarios, their ids, checkpoints and digests do not move. (#772)
+- `greenhouse-sim`: a crop grown by area (Reduced-State TOMGRO, Vanthoor's model) is charted, not drawn (decision 0083).
+  - `GET /api/scenarios/{id}/area_crop` answers its course up to a moment (`area_crop.schema.json`): each row's states at each day's start, in the model's own units per m² of its basis, with its area; the house's value, the rows' mean weighted by their areas; and the model by its name in words (`model_name`). A crop grown plant by plant is not found there.
+  - A day already worked out is answered without living the crop again, and a new day lives that day's steps alone.
+  - The scenario list says how each scenario's crop is grown (`crop_grown_by`: `plants` or `area`).
+  - The scene no longer draws a canopy. Its schema is 18, without the `CANOPY` kind, and the scene of a crop grown by area has no crop entities. A viewer built for schema 17 refuses it.
+  - The TOMGRO and Vanthoor houses' versions (manifest digests) moved with their notes, so a checkpoint of either downloaded before is refused on upload. Run ids and replay digests do not change. (#773)
+- viewer: "Crop by area" charts a crop grown by area among the House panels of a climate run's view. Each quantity its model gives is charted as the house's line through the run's days up to the moment drawn, over its rows' least to most, with its values then in words, labelled as the model's predictions. When a later day cannot be read, its earlier charts stay and the panel says so. The canopy box over each row is gone. (#773)
+- `greenhouse-protocol`: a benchmark is a file, `greenhouse_protocol.benchmark.Benchmark`, published as `benchmark.schema.json`, with its digest and its refusals; and a goal may name the hours of the day it holds in (`DailyHours`), `measuring.within_hours` narrowing a measure's window to them. The capability context moves to version 2: a reader of version 1 refuses it. (#777)
+- `greenhouse-sim`: the first climate benchmark, `climate-spring` version 1, is packaged (`greenhouse_sim.benchmarks`) with its scenarios `benchmark_greenhouse` and `benchmark_greenhouse_loops`. An experiment may name a benchmark and a reference of it (`benchmark`, `reference`): the runner then refuses it where it departs from the benchmark, gives each policy's context the benchmark's goals, holds its cadence to the benchmark's bounds, and scores its episodes on the benchmark. `greenhouse-protocol`: a benchmark's episodes state how often a policy is given its sensors' readings (`BenchmarkEpisodes.observations_every_s`); an episode's record names the goals its policy's context gave it and that cadence (`EpisodePolicy.goals`, empty, and `observations_every_s`, 300 s, off a benchmark). (#778)
+- `greenhouse-sim`: `greenhouse_sim.baselines`, three simple-rule policies for benchmarks: `nothing_on`, `naive_heating` (example 03's rule, which the example now imports from there) and `thermostat_and_vents`, each with a provenance file. `greenhouse-protocol`: `greenhouse_protocol.baseline.BaselineProvenance`, a baseline's provenance, published as `baseline-provenance.schema.json`. (#779)
+- `greenhouse-sim`: `greenhouse_sim.baselines.controller_loops`, the first benchmark's privileged reference: a policy that keeps everything, so that the house's own controller runs its reference scenario. (#780)
+- `greenhouse-sim`: a benchmark's report, `python -m greenhouse_sim.evaluation report`, from the directories of experiments run on it. It gives paired differences against a comparator with bootstrap intervals over conditions, feasibility by the benchmark's tolerances, the heat against time outside the band with its front, the priced ranking at half, stated and double penalties, the harvest as a prediction, and references apart, as JSON and Markdown. The runner's directory names move to `greenhouse_sim.evaluation.experiment_directory`; `greenhouse_sim.experiment.paired` still gives them. (#781)
+- `greenhouse-sim`: an experiment's episodes run in parallel with `run_experiment(..., jobs=N)` or `python -m greenhouse_sim.experiment run --jobs N`, each in a process of its own; the records and scores are those of one job but for the decisions' times. (#782)
+- `greenhouse-sim`: an experiment's episodes run far faster when their policy revises its plan often: a stepped playback works its day out only as far as the clock needs, keeping what a revision does not change. Records are unchanged. (#787)
+- `greenhouse-sim`: a privileged forecaster of the weather to come (`greenhouse_sim.experiment.oracles.WeatherTruth`, provider `weather-truth`) for oracle references. An episode's forecasters are built from its information budget's providers when none are given; matched budgets are served as before. (#783)
+- `greenhouse-sim`: `greenhouse_sim.baselines.katzin_2021_controls`, the conventional controller after GreenLight's heating and ventilation lines for Katzin (2021), its reference values under `research/baselines/katzin_2021_controls/`. (#784)
+- `greenhouse-sim`: `greenhouse_sim.baselines.agc4_reference_setpoints`, a grower's practice as a proxy: AGC4's Reference compartment's setpoints by hour of the day (20 to 26 October 2024, CC BY 4.0, attributed in `NOTICE`), driving the conventional controller's rules. (#785)
+- `greenhouse-sim`: `greenhouse_sim.baselines.economic_nmpc`, the published economic controller of Panagopoulos et al. (2025) as the first benchmark's oracle reference, with its fitted house model. CasADi is an optional extra, `nmpc`. (#786)
+
 ## 0.8.0 - 2026-11-20
 
 A run is watched, steered and started from its replay (P22): one *Play*, a
