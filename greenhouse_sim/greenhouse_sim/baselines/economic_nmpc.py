@@ -28,10 +28,11 @@ Two layers, as the paper's:
   `greenhouse-sim[nmpc]` (`baselines.economic_nmpc_problem`).
 
 What it reads (its information, *oracle*): the house's sensors of its air,
-the mean of the latest reading of each, which the port delivers every five
-minutes; between readings, the house model's prediction from the last,
-under the levels given and the weather to come; and the weather to come,
-every 15 minutes for the next 6 hours, the oracle's forecast.
+the mean of the latest reading of each, which the port delivers as often
+as its episode says, every minute on the first benchmark and every five
+minutes by default; between readings, the house model's prediction from
+the last, under the levels given and the weather to come; and the weather
+to come, every 15 minutes for the next 6 hours, the oracle's forecast.
 
 The house model (`HouseModel`) is a file its settings name, which an
 experiment names among its policy's files so that each record digests it:
