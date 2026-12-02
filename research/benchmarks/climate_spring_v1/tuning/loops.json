@@ -1,0 +1,50 @@
+{
+  "principal": {
+    "kind": "policy",
+    "id": "climate_policy"
+  },
+  "end_s": 604800.0,
+  "conditions": [
+    {
+      "seed": 1,
+      "weather": null,
+      "duration_days": null
+    },
+    {
+      "seed": 2,
+      "weather": null,
+      "duration_days": null
+    },
+    {
+      "seed": 3,
+      "weather": null,
+      "duration_days": null
+    },
+    {
+      "seed": 4,
+      "weather": null,
+      "duration_days": null
+    }
+  ],
+  "compute_budget_s": 10.0,
+  "budget": {
+    "budget_id": "observations_only",
+    "forecasts": [],
+    "assets": [],
+    "full_state": false,
+    "oracle": false
+  },
+  "benchmark": {
+    "name": "climate-spring",
+    "version": 1,
+    "digest": "80bf2cab33524d5cf62cb6a37916c8b01052abaf7bdcf5e23e9959d00acbf6c6"
+  },
+  "experiment_id": "climate_spring_tuning_loops",
+  "scenario_id": "benchmark_greenhouse_loops",
+  "reference": "controller-loops",
+  "policies": [
+    {
+      "factory": "greenhouse_sim.baselines.controller_loops:ControllerLoops"
+    }
+  ]
+}
