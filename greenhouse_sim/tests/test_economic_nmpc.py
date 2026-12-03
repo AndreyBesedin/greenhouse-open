@@ -7,9 +7,9 @@ the benchmark's tuning conditions.
 With its solver, the optional extra `greenhouse-sim[nmpc]` (in the
 workspace, `uv sync --all-packages --extra nmpc`), run by hand and skipped
 without it: its optimiser on three cases whose best lines are
-worked out by hand, each within a tolerance stated before it; and a short
-run as the first benchmark's oracle reference, within its compute budget,
-scored, and replayed to its digest."""
+worked out by hand, each within a tolerance stated before it; its solver
+on one thread; and a short run as the first benchmark's oracle reference,
+within its compute budget, scored, and replayed to its digest."""
 
 import hashlib
 import itertools
@@ -55,7 +55,7 @@ from greenhouse_sim.baselines.economic_nmpc import (
     humidity_ratio_g_kg,
     relative_humidity_pct,
 )
-from greenhouse_sim.baselines.economic_nmpc_problem import LinesProblem
+from greenhouse_sim.baselines.economic_nmpc_problem import LinesProblem, casadi_openblas
 from greenhouse_sim.benchmarks import packaged_benchmark
 from greenhouse_sim.climate import psychrometrics
 
@@ -391,6 +391,20 @@ def test_its_optimiser_vents_a_sunny_day_down_to_its_bands_top() -> None:
     temperatures, heater = _closed_loop(solved.lines, given)
     assert max(heater) <= OFF_TOLERANCE
     assert max(temperatures) <= 26.0 + AIR_TOLERANCE_K
+
+
+def test_its_solver_runs_on_one_thread() -> None:
+    """Once a problem is built, IPOPT's linear algebra runs on one thread,
+    where CasADi ships an OpenBLAS of its own, which by default would take a
+    thread for each core: so that a solve gives the same numbers in every
+    process, however loaded the machine (see the problem's module)."""
+    _problem()
+    import casadi
+
+    openblas = casadi_openblas(Path(casadi.__file__).parent)
+    if openblas is None:
+        pytest.skip("CasADi runs on no OpenBLAS of its own here")
+    assert openblas.openblas_get_num_threads() == 1
 
 
 # A short run as the first benchmark's oracle reference: its house for three

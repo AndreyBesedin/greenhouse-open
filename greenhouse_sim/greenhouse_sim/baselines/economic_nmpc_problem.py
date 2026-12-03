@@ -26,11 +26,25 @@ paper's is; with none, the lines in force throughout.
 A problem is built once for a house model and the settings, and kept in
 the process (`lines_problem`): it holds nothing of an episode, so that an
 episode solved after another solves as it does alone, and replays.
+
+IPOPT's linear algebra runs on CasADi's own OpenBLAS where CasADi ships one
+(its Linux and Windows wheels; on macOS it uses the system's Accelerate),
+which by default shares its work among a thread for each core. On a loaded
+machine, processes solving the same problem then came to solutions that
+differed in their last bits. A solution's lines are rounded, so the
+difference stayed hidden until a level landed on the other side of a
+rounding. Then the decision changed, and the episode's record with it. The
+solves also took longer, past the compute budget at times. Building a
+problem sets that OpenBLAS to one thread, so that a solve gives the same
+numbers in every process.
 """
 
+import ctypes
+import os
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cache
+from pathlib import Path
 from typing import Any, Final
 
 import numpy as np
@@ -63,6 +77,15 @@ TEMPERATURE_VALUES: Final = 3
 HUMIDITY_VALUES: Final = 2
 # A bound no slack or constraint reaches.
 NO_BOUND: Final = float("inf")
+# CasADi's own OpenBLAS, as its wheels name its files beside the package,
+# and the threads it is given: see the module.
+CASADI_OPENBLAS: Final = "libcasadi-tp-openblas*"
+SOLVER_THREADS: Final = 1
+# A library opened only if the process has it loaded already, so that the
+# copy IPOPT runs on is the one found and no other is loaded beside it
+# (where the platform can say so; Windows finds a loaded library by its
+# path anyway).
+ALREADY_LOADED: Final = getattr(os, "RTLD_NOLOAD", 0)
 
 type Vector = NDArray[np.float64]
 
@@ -172,6 +195,10 @@ class LinesProblem:
                 },
             },
         )
+        # Building the solver loads IPOPT and the OpenBLAS it runs on.
+        openblas = casadi_openblas(Path(ca.__file__).parent)
+        if openblas is not None:
+            openblas.openblas_set_num_threads(SOLVER_THREADS)
         line_low = [settings.heating_c[0], settings.venting_c[0], settings.humidity_pct[0]]
         line_high = [settings.heating_c[1], settings.venting_c[1], settings.humidity_pct[1]]
         self._lbx = np.array(line_low * steps + [0.0] * (SLACKS * decisions))
@@ -261,6 +288,20 @@ class LinesProblem:
             parts.append(np.concatenate([block[step:], block[-step:]]))
             at += size
         return np.concatenate(parts)
+
+
+def casadi_openblas(casadi_directory: Path) -> ctypes.CDLL | None:
+    """The OpenBLAS that CasADi, imported from a directory, runs IPOPT on,
+    as the process has it loaded; none where CasADi ships none, or has not
+    loaded it yet."""
+    for path in sorted(casadi_directory.glob(CASADI_OPENBLAS)):
+        try:
+            library = ctypes.CDLL(str(path), mode=ALREADY_LOADED)
+        except OSError:
+            continue
+        if hasattr(library, "openblas_set_num_threads"):
+            return library
+    return None
 
 
 @cache
