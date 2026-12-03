@@ -1,6 +1,6 @@
 # 0083: A crop grown by area is charted, and may grow on each plant's spot
 
-**Status:** Proposed, with [P26](../roadmap/p26-crops-grown-by-area-charted-and-plant-by-plant.md)'s plan
+**Status:** Accepted, with [P26](../roadmap/p26-crops-grown-by-area-charted-and-plant-by-plant.md)'s first step
 **Date:** 2026-11-24
 
 ## Context
