@@ -164,6 +164,34 @@ controller's 43.1, and is outside the night band on every condition, by
 13.9 to 19.6 K·h, as on the tuning conditions. The crop model predicts no
 harvest within the 7 days for any policy.
 
+## Its figures
+
+Drawn after the run, from its report and its records, by
+[`figures.py`](../figures.py), in a checkout synced as above, from the
+repository's root, `OUT` being the run's directory:
+
+```sh
+H=research/benchmarks/climate_spring_v1/held_out
+python -m research.benchmarks.figures traces OUT/report/report.json OUT/matched OUT/loops OUT/nmpc \
+    --condition 0 --policies P2 P3 P4 controller-loops \
+    --authorisation $H/authorisation.json --jobs 4 --out OUT/traces
+python -m research.benchmarks.figures draw OUT/report/report.json --traces OUT/traces \
+    --highlight P2 P3 P4 --out OUT/figures
+```
+
+- `priced` and `trade_off` are drawn from the report alone. The policies
+  highlighted are the matched ones the result compares: the thermostat
+  (P2), the conventional controller (P3), the comparator, and the
+  grower's proxy (P4).
+- `air` shows condition 0, seed 101, taken for being the first, not for
+  what it shows: the three highlighted policies and the privileged
+  reference. Their four episodes ran again at once in 18 minutes on the
+  machine that ran them, each to its record's digest. The economic
+  controller's is not drawn: its record on that condition does not
+  replay to its digest, and a trace is read only from one that does.
+
+Like the records, the traces and the figures are not stored here.
+
 ## What the result shows, and what it does not
 
 How each policy did in this simulator's benchmark greenhouse, on ten
