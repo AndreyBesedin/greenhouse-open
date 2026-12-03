@@ -164,6 +164,36 @@ controller's 43.1, and is outside the night band on every condition, by
 13.9 to 19.6 K·h, as on the tuning conditions. The crop model predicts no
 harvest within the 7 days for any policy.
 
+## Its records, run again
+
+After the run, on the machine that ran it, each record was run again from
+release v0.9.0, from what it names (`python -m greenhouse_sim.experiment
+check`), 24 at a time. A restart of the machine stopped the check after 26
+records, and it went on with the other 44. Each of the matched policies'
+50 records and the privileged reference's 10 replays to its digest. None
+of the economic controller's 10 does.
+
+Its decisions depend on more than a record names:
+
+- Given the same readings, its solver can come to a level on the other
+  side of a rounding. On condition 0 its 834th decision opens the vents
+  to 0.45 in the record and to 0.5 again, and its decisions differ from
+  there. IPOPT, through CasADi, solves on threads of its own, whose order
+  most likely moves it.
+- On a loaded machine a decision can take more than its 10 s, and is
+  skipped, as the benchmark says.
+
+Run again whole from 7f89f80c, its ten episodes at once on that machine
+with nothing else, in 51 minutes, 7 of its 10 records came out digest for
+digest. Condition 0's came out as in four replays before it, by the
+rounding above. Conditions 2 and 5 had 3 and 2 decisions skipped, their
+slowest taking 10.3 and 11.4 s. On those three its scores moved in the
+third or fourth figure at most, such as its heat on condition 5, from
+18.61 to 18.60 MJ m⁻². Its priced score and its K·h outside the night
+band are the report's on every condition, and its mean heat is too, to
+every figure the report gives. What the report says of it holds; its
+records do not replay to their digests.
+
 ## Its figures
 
 Drawn after the run, from its report and its records, by
@@ -188,7 +218,8 @@ python -m research.benchmarks.figures draw OUT/report/report.json --traces OUT/t
   reference. Their four episodes ran again at once in 18 minutes on the
   machine that ran them, each to its record's digest. The economic
   controller's is not drawn: its record on that condition does not
-  replay to its digest, and a trace is read only from one that does.
+  replay to its digest (above), and a trace is read only from one that
+  does.
 
 Like the records, the traces and the figures are not stored here.
 
