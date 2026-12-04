@@ -3,7 +3,9 @@
 **Status:** Proposed, 2026-10-27, with
 [decision 0057](../decisions/0057-a-published-model-is-reproduced-and-validated-before-the-crops-grow.md).
 It orders the work after the projects in progress; it changes no numbered
-project's scope. The projects' own documents ([P11](archive/p11-climate-setpoints.md),
+project's scope. Its [next experiments](#next-experiments-and-their-gates),
+after the first benchmark's result, were added on 2026-12-04. The projects'
+own documents ([P11](archive/p11-climate-setpoints.md),
 [P12](archive/p12-setup-builder.md), [P13](archive/p13-actions.md),
 [P14](archive/p14-models-by-manifest.md)) and the roadmap's [future
 work](future-work.md) hold the plans it orders.
@@ -178,13 +180,14 @@ data.
       paired seeds and weather ([P23](archive/p23-experiments.md), done);
    3. the measures, defined exactly, with the evaluator's instrumentation
       and the constraints' handling
-      ([P25](p25-measures-and-baselines.md), P25.1 to P25.4 done);
+      ([P25](p25-measures-and-baselines.md), P25.1 to P25.4, done);
    4. a portfolio of baselines, from the literature and from growers'
       practice and simple rules, each with its provenance
-      ([P25](p25-measures-and-baselines.md), first portfolio done);
+      ([P25](p25-measures-and-baselines.md), P25.5 to P25.8, done);
    5. comparisons with policies of increasing complexity, started in
       [P25](p25-measures-and-baselines.md) with one published controller
-      (first held-out result done); the rest in the
+      (P25.9, and the first result, P25.11, done); the rest in the
+      [next experiments](#next-experiments-and-their-gates) and the
       [future work](future-work.md#intelligence-components).
    Climate-only experiments can run early; claims on yield or economics
    wait for the crop models of item 4. Forecasts and perception stay with
@@ -203,116 +206,166 @@ interface; [P21](p21-rows-of-different-crops.md)'s rows of different crops; crop
 work within the day; the CO₂ and light targets; the checks' time; the
 second audit; and the assistant in the viewer, after it.
 
-## Next experiments and their gates (proposal)
+## Next experiments and their gates
 
-The first [climate benchmark](../../research/benchmarks/climate_spring_v1/README.md)
-has its frozen measures, five matched policies and two labelled references,
-four tuning and ten held-out conditions. Its report covers 98 episodes.
-The figures and record checks are now available. The 50 matched held-out
-records and ten privileged-loop records replay to their digests from v0.9.0;
-the ten economic NMPC records do not all do so. A second NMPC run from
-7f89f80c reproduced seven digests and the reported aggregate heat, priced
-score and night deviation to the report's precision. Solver rounding and
-wall-clock budget skips remain distinct sources of variation.
+The first benchmark,
+[climate-spring version 1](../../research/benchmarks/climate_spring_v1/README.md),
+is done. Its measures were frozen before its baselines ran, and it has five
+matched policies, a privileged and an oracle reference, and four tuning and
+ten held-out conditions. It has a report on each set of conditions: 28
+episodes and 70. [`figures.py`](../../research/benchmarks/figures.py) draws
+its figures from a report and its records. Its records were then run again
+([its records, run again](../../research/benchmarks/climate_spring_v1/README.md#its-records-run-again)).
+From v0.9.0, each of the matched policies' 50 held-out records and the
+privileged reference's 10 replays to its digest; none of the economic
+controller's 10 does. Its experiment run again whole from 7f89f80c gave 7
+of its 10 records digest for digest. On the other three, a level on the
+other side of a rounding (condition 0) and decisions skipped past their
+10 s (conditions 2 and 5) moved its scores in the third or fourth figure
+at most. Its priced score, its K·h outside the night band and its mean
+heat are the report's.
 
-The following orders the remaining work, without changing P24, P25 or P26's
-scope. Numbered projects and steps are assigned when implementation starts.
+The items below order the work after it, and change no project's scope: a
+project or a step is numbered in its own document when its first pull
+request lands. Each experiment is frozen before it runs, as climate-spring
+v1 was, in a statement merged first. The statement names its conditions,
+comparator, measures, budgets, number of episodes and handling of failures.
 
-### First: finish and strengthen climate evaluation
+### First: the climate benchmark, repeatable and closed
 
-- **Close P25:** deliver P25.12's small scored example and recipes for
-  measures and baselines, then P25.13's QA, including the distinction
-  between exact record replay and numerical repeatability. Document a
-  minimal end-to-end command sequence and keep the original reports intact.
-- **Reproduction under compute budgets:** isolate solver repeatability
-  (fixed input and solver/thread configuration) from runtime skips (isolated
-  and contended workers). Measure decision differences, skipped decisions,
-  trace digests and per-condition score differences. State any numerical
-  tolerance before running. Record dependency versions, threads, hardware
-  and load where relevant; do not remove timeouts, weaken digest checking or
-  describe an approximate result as exact. If needed, propose a new decision
-  for how numerical repeatability is reported beside exact replay.
-- **Sensor robustness:** create a separately versioned climate-only
-  benchmark, with unperturbed controls and paired perturbations on the same
-  weather and initial conditions. Start with fixed temperature offsets
-  (candidate levels 0, ±0.25, ±0.5 and ±1 K relative to the nominal sensor
-  configuration); extend to seeded noise and missing readings, including
-  contiguous gaps, only after the bias experiment works. Vary one factor at
-  a time; freeze actual levels, seeds, missing-data semantics, scoring and
-  failure handling before execution. Use the existing sensor and policy
-  contracts, not a second simulator. Test that observations alone change
-  in an open-loop run, with truth, timestamps and other random streams
-  unchanged as intended. Compare the conventional controller, grower proxy
-  and thermostat with identical information and budgets; keep oracle and
-  privileged references separate. Report paired changes in delivered heat,
-  day/night K·h, humidity, feasibility, missed readings and skips, with
-  condition-level intervals. The NMPC offset hypothesis is a motivation,
-  not a demonstrated causal effect. Use new untouched weather/seed
-  conditions for confirmatory results; any use of v1's published conditions
-  is explicitly exploratory.
+1. **The economic controller, repeatable.** Its decisions rest on IPOPT,
+   through CasADi. Its linear algebra runs on CasADi's own OpenBLAS where
+   CasADi ships one, and by default on a thread for each core. Two sources
+   of variation are told apart, and each is measured:
+   - **the solver's,** on fixed inputs: whether the same problems, solved in
+     several processes at once on an idle and on a loaded machine, give the
+     same solutions bit for bit, with the linear algebra on one thread and
+     on its default threads;
+   - **the budget's:** how many decisions pass their 10 s, alone and with
+     other work beside them.
+
+   A fix is held to records that replay to their digests, never to a looser
+   comparison. The budget and its skips stay as the benchmark states them,
+   and v1's records and report stay as they are. If exact replay cannot be
+   had, a decision says how numerical repeatability is reported beside it,
+   with a tolerance stated before it is measured.
+2. **P25 closed:** its example and guide (P25.12) and its QA scenario
+   (P25.13), as [its document](p25-measures-and-baselines.md) states them.
+3. **Sensor robustness:** how a systematic error in the readings moves the
+   matched policies' heat and their air's time outside its bands.
+   - **Its own benchmark.** It is versioned apart from v1, on conditions
+     drawn for it, since v1's held-out conditions are published. A run on
+     v1's conditions is exploratory, and is labelled so.
+   - **One factor.** The sensors' imperfections are already the
+     simulator's (`greenhouse_sim.world.sensors`: bias, drift, noise,
+     quantization, dropout, latency). The first experiment moves the bias of the house's air
+     temperature sensors from the benchmark's nominal value, at offsets
+     fixed before it runs. The least is 0 and ±0.5 K, with ±0.25 and ±1 K
+     added only if the pilot's time allows.
+   - **Readings only.** An open-loop test shows that an offset changes the
+     readings and nothing else: the house's air, the timestamps and every
+     other random stream are as they are without it.
+   - **Matched.** The thermostat (P2), the conventional controller (P3) and
+     the grower's proxy (P4) run with the same readings, permissions,
+     cadence and budget. A reference may run beside them, labelled and
+     never ranked.
+   - **Paired.** Each policy at each offset is compared with itself at
+     0 K, condition by condition, with the interval bootstrapped over
+     conditions. The measures are heat given, K·h and hours outside each
+     band, humidity, feasibility, decisions skipped and readings missed.
+   - **Sized by a pilot.** One of its tuning conditions gives the time and
+     the disk an episode takes. Three policies at three offsets on ten
+     conditions are 90 episodes.
+   - **Then noise and gaps.** Seeded noise, and missing readings both
+     contiguous and scattered, come once the offsets are reported. Missing,
+     stale and filled-in readings are told apart.
+
+   The economic controller reads its sensors' mean, which reads about
+   0.25 K warm at night
+   ([the benchmark](../../research/benchmarks/climate_spring_v1/README.md)).
+   That motivates the experiment. It does not show an effect.
 
 ### Next: policies and recorded observations
 
-- **A matched learning baseline:** assess an existing reproducible,
-  licensed RL implementation and a small climate-control policy first.
-  Choose observations, bounded semantic actions, decision cadence and
-  reward from the benchmark contract, with no hidden truth, future weather
-  or evaluator data in policy inputs; if privileged training signals are
-  used, declare them and label the training regime separately. Profile
-  rollout throughput and memory before committing to training scale; reuse
-  the policy port and runner. Freeze a versioned training/validation/test
-  split, normalization, reward, budget, algorithm and evaluation seeds;
-  reserve new test conditions, never tune on published or new test scores.
-  Keep training seeds and checkpoint digests, environment versions, learning
-  curves and runtime. Compare the frozen policy and conventional baselines
-  on the same newly specified benchmark; aggregate policy seeds within
-  weather condition before paired inference. A negative result is a result.
-- **A matched predictive controller:** provide a forecast with declared
-  errors and provenance under the same information budget, or compare
-  persistence-only forecasting with equally informed policies in a new
-  benchmark. Keep the existing perfect-weather reference out of rankings.
-- **Recorded-data replay:** use an existing licensed AGC4 adapter to
-  demonstrate timestamped observations, gaps and capabilities in a
-  chronological trace. Test no future observations and deterministic replay
-  of the delivered record. Report coverage and unavailable actions; never
-  score a counterfactual action against the actual recorded outcome.
-  Counterfactual responses need a separately validated simulator.
-- **Other downstream policies and supervised decisions:** after matched
-  evaluation is established, expose the same observation/action contract,
-  recording information, interventions, latency and budget. Keep optional
-  dependencies outside the core and distinguish assisted decisions from
-  autonomous ones. No new assistant in the viewer is implied.
+4. **A matched learning policy:** a small climate-control policy, from an
+   existing reproducible and licensed implementation, assessed before it is
+   trained at scale.
+   - **Its contract.** Its readings, bounded actions, cadence and reward
+     come from the benchmark's contract. No hidden truth, future weather
+     or evaluator output is among its inputs. A privileged training signal,
+     if one is used, is declared, and the training labelled for it.
+   - **Measured first.** Rollouts' throughput and memory are measured
+     before training is sized. It goes through the policy port and the
+     runner, with no second simulator.
+   - **Frozen.** Its training, validation and test conditions are versioned,
+     and so are its normalisation, reward, budget, algorithm and evaluation
+     seeds. It is never tuned on test scores, v1's or its own.
+   - **Kept.** Training seeds, checkpoints' digests, environment versions,
+     learning curves and runtime are recorded.
+   - **Compared** with the conventional baselines on the same conditions.
+     Its training seeds are averaged within each condition before paired
+     inference. A negative result is a result.
+5. **A matched predictive controller:** a forecast with declared errors and
+   provenance, under the matched policies' information budget, or
+   persistence alone, against equally informed policies, on a new
+   benchmark. The economic controller, with the weather to come, stays a
+   reference outside the rankings.
+6. **Recorded-data replay:** AGC4's adapters
+   (`greenhouse_adapters.wur`) give a chronological trace of a
+   compartment's timestamped readings, with its gaps and its capabilities.
+   - **Checked:** a test shows that no reading comes before its time, and
+     that the delivered record replays to its digest.
+   - **Reported:** the coverage, and the actions it cannot take.
+   - **Never counterfactual:** an action is never scored against the
+     outcome actually recorded. A counterfactual response needs a simulator
+     validated for it.
+7. **Other policies, and decisions a person supervises,** once matched
+   evaluation is established. They use the same observations and actions,
+   and their records hold the information they had, interventions, latency
+   and budget. Optional dependencies stay outside the core packages.
+   Assisted decisions are told apart from autonomous ones. No assistant
+   in the viewer is implied.
 
-### In parallel: model fidelity
+### Beside them: the models' fidelity
 
-- **Climate:** continue [P24](p24-house-components-and-a-multi-node-climate.md)
-  in its own order, using the winter/summer
-  [ablations](../../research/modelica/README.md) to motivate components.
-  Hold each to physical invariants, units and its source; rerun the matched
-  reference comparison after each component and report both seasons and
-  day/night errors, including regressions. Use independent measured
-  conditions for validation. A new climate backend requires a new benchmark
-  version, not a replacement of v1's results.
-- **Crop:** audit transplant density, cultivar suitability, fruit
-  dry-to-fresh conversion and target definitions using calibration data
-  and source documentation. Freeze any new calibration/validation protocol
-  and find an independent licensed test dataset before tuning again;
-  AGC4 2024 is no longer an untouched holdout. Keep parameter assets
-  versioned and report errors against a fixed baseline. Do not rank yield
-  or profitability before the relevant model is validated.
+8. **Climate:** [P24](p24-house-components-and-a-multi-node-climate.md), in
+   its own order, its components chosen by the winter and summer
+   [ablations](../../research/modelica/README.md).
+   - **Held to:** physical invariants, units and its source.
+   - **After each component:** the matched reference comparison runs again,
+     and reports both seasons, by day and by night, regressions included.
+   - **Validated:** on measured conditions it was not fitted on.
+   - **New version:** a new climate model makes a new benchmark version.
+     It never replaces v1's results.
+9. **Crop:** an audit of the AGC4 calibration's planting density, cultivar,
+   dry-to-fresh conversion and targets, against the calibration data and
+   their sources.
+   - **Frozen first:** any new calibration and test protocol, and an
+     independent, licensed test dataset found, before tuning again. AGC4's
+     2024 challenge was the test of
+     [decision 0076](../decisions/0076-the-tomato-models-are-calibrated-on-agc4s-pre-trial-and-tested-once-on-its-challenge.md),
+     and is no longer unseen.
+   - **Versioned:** the parameter sets, with errors reported against a
+     fixed baseline.
+   - **No ranking:** yield or profit are not ranked before the model is
+     validated for them.
 
-### Acceptance of new research work
+### What each new result holds
 
-Each result names its versioned scenario, measures, information budgets,
-split, code revision, settings and digests, commands and known limitations.
-Keep original manifests and reports; a change to the experimental contract
-creates a new version. Run a small headless end-to-end QA case before a
-full held-out run and record relevant tests and failures. Reuse the
-benchmark report and figure generator and add a guide only where it
-helps another contributor reproduce the result. Follow decision 0063
-for generated data and external licences. Do not gate a climate-only
-experiment on crop-model improvements or claim measured greenhouse
-benefits from synthetic outcomes.
+- **Named:** its scenario, measures, information budgets, conditions, code
+  revision, settings and digests, its commands, and its known limits.
+- **Kept:** earlier manifests and reports stay as they are. A change to an
+  experiment's contract makes a new version.
+- **Run small first:** a headless end-to-end case runs before the full
+  held-out run, and its tests and failures are recorded.
+- **Reused:** the report and the figures come from the existing evaluator
+  and `figures.py`. A guide is added only where it helps another
+  contributor reproduce the result.
+- **Data:** its data files follow
+  [decision 0063](../decisions/0063-a-data-file-is-generated-committed-or-fetched-by-one-rule.md),
+  with their licences.
+- **Bounded:** a climate-only experiment does not wait on the crop models,
+  and no synthetic outcome is claimed as a measured greenhouse benefit.
 
 ## A reproducible result
 
