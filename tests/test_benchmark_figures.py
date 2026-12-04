@@ -7,6 +7,7 @@ from datetime import date
 from pathlib import Path
 from statistics import fmean
 
+import matplotlib.pyplot as plt
 import pytest
 from greenhouse_protocol.benchmark import (
     Information,
@@ -124,11 +125,9 @@ def _measure(
     )
 
 
-def _report(**changed: object) -> BenchmarkReport:
-    """A report of three matched policies and a reference on two
-    conditions, with what the figures read of it; built field by field,
-    as a whole report holds far more."""
-    priced = PricedRanking(
+def _ranking(scores: dict[str, list[float]]) -> PricedRanking:
+    """The ranking of each policy's mean of `scores`, at each scale."""
+    return PricedRanking(
         measure=PRICED,
         unit="currency m⁻²",
         prices=(
@@ -161,10 +160,16 @@ def _report(**changed: object) -> BenchmarkReport:
                     for scale in SCALES
                 ),
             )
-            for policy, each in SCORES.items()
+            for policy, each in scores.items()
         ),
         moved=(),
     )
+
+
+def _report(**changed: object) -> BenchmarkReport:
+    """A report of three matched policies and a reference on two
+    conditions, with what the figures read of it; built field by field,
+    as a whole report holds far more."""
     trade_off = TradeOff(
         heat=HEAT,
         hours=(BY_DAY, BY_NIGHT),
@@ -196,7 +201,7 @@ def _report(**changed: object) -> BenchmarkReport:
             _measure(OUTSIDE_BY_DAY, "K·h", OUTSIDE),
             _measure(OUTSIDE_BY_NIGHT, "K·h", OUTSIDE),
         ),
-        "priced": (priced,),
+        "priced": (_ranking(SCORES),),
         "trade_off": trade_off,
         "feasibility": (
             ConstraintFeasibility(
@@ -220,12 +225,12 @@ def _report(**changed: object) -> BenchmarkReport:
     return BenchmarkReport.model_construct(**fields)  # type: ignore[arg-type]
 
 
-def _trace(policy: str) -> figures.AirTrace:
+def _trace(policy: str, episode: int = 0) -> figures.AirTrace:
     times = tuple(hour * HOUR_S for hour in range(7 * 24 + 1))
     return figures.AirTrace(
         policy=policy,
         experiment_id="climate_spring_held_out",
-        episode=0,
+        episode=episode,
         condition=0,
         record_digest=DIGEST,
         times_s=times,
@@ -233,6 +238,23 @@ def _trace(policy: str) -> figures.AirTrace:
         air_relative_humidity_pct=tuple(80.0 for _ in times),
         outside_temperature_c=tuple(8.0 + (moment % DAY_S) / DAY_S * 4.0 for moment in times),
     )
+
+
+def _recorded_as(trace: figures.AirTrace) -> RecordReported:
+    """The report's record of the episode a trace is of."""
+    return RecordReported(
+        experiment_id=trace.experiment_id,
+        episode=trace.episode,
+        policy=trace.policy,
+        condition=trace.condition,
+        seed=None,
+        record_digest=trace.record_digest,
+    )
+
+
+def _traced_report(traces: list[figures.AirTrace], **changed: object) -> BenchmarkReport:
+    """A report giving the records the traces are of."""
+    return _report(records=tuple(_recorded_as(trace) for trace in traces), **changed)
 
 
 def test_the_priced_figure_reads_the_reports_values() -> None:
@@ -326,8 +348,8 @@ def test_at_most_three_policies_are_highlighted() -> None:
 
 
 def test_the_figures_are_the_same_bytes_each_time(tmp_path: Path) -> None:
-    report = _report()
-    traces = [_trace("P2"), _trace("loops")]
+    traces = [_trace("P2"), _trace("loops", episode=1)]
+    report = _traced_report(traces)
 
     first = figures.draw(report, traces=traces, highlight=["P1", "P2"], out=tmp_path / "first")
     again = figures.draw(report, traces=traces, highlight=["P1", "P2"], out=tmp_path / "again")
@@ -349,6 +371,95 @@ def test_the_air_figure_takes_one_condition(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="not one"):
         figures.draw(_report(), traces=[_trace("P2"), other], highlight=[], out=tmp_path)
+
+
+def test_a_trace_not_of_a_record_the_report_gives_is_refused(tmp_path: Path) -> None:
+    traces = [_trace("P2"), _trace("loops", episode=1)]
+    report = _traced_report(traces)
+    earlier = traces[0].model_copy(update={"record_digest": "1" * 64})
+    other_episode = traces[0].model_copy(update={"episode": 5})
+
+    for stale in (earlier, other_episode):
+        with pytest.raises(ValueError, match="is not of a record the report gives"):
+            figures.draw(report, traces=[stale, traces[1]], highlight=[], out=tmp_path)
+    assert not (tmp_path / "air.pdf").exists()
+
+
+def _difference_without_interval(measure: MeasureReported) -> MeasureReported:
+    return measure.model_copy(
+        update={
+            "differences": tuple(
+                each.model_copy(update={"interval": None}) for each in measure.differences
+            )
+        }
+    )
+
+
+def test_a_difference_the_report_gives_no_interval_is_drawn_without_one(tmp_path: Path) -> None:
+    report = _report()
+    priced, *others = report.measures
+    without = _report(measures=(_difference_without_interval(priced), *others))
+
+    drawn = figures.priced_drawn(without)
+
+    assert drawn.differences["P2"].interval is None
+    assert drawn.differences["P2"].mean == pytest.approx(0.1)
+    # P2's drawn in (b) without its bar; P0's named under the figure.
+    written = figures.draw(without, traces=[], highlight=["P2"], out=tmp_path)
+    assert [path.name for path in written][:2] == ["priced.pdf", "priced.png"]
+
+
+def test_a_zero_priced_score_is_drawn_on_a_linear_axis(tmp_path: Path) -> None:
+    scores = {**SCORES, "loops": [0.0, 1.1]}
+    report = _report()
+    _, *others = report.measures
+    with_zero = _report(
+        measures=(_measure(PRICED, "currency m⁻²", scores, comparator="P1"), *others),
+        priced=(_ranking(scores),),
+    )
+
+    written = figures.draw(with_zero, traces=[], highlight=["P2"], out=tmp_path)
+
+    assert (tmp_path / "priced.pdf") in written
+    figure, axes = plt.subplots()
+    assert figures._score_axis(axes, 0.0, 12.0) == ""
+    assert axes.get_xscale() == "linear"
+    assert axes.get_xlim()[0] < 0.0
+    assert figures._score_axis(axes, 1.0, 12.0) == ", log scale"
+    assert axes.get_xscale() == "log"
+    plt.close(figure)
+
+
+# A version of the benchmark not packaged: the same file, its version moved.
+UNPACKAGED = BENCHMARK.model_copy(update={"version": 2})
+
+
+def test_the_air_figure_reads_a_benchmark_not_packaged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    traces = [_trace("P2"), _trace("loops", episode=1)]
+    report = _traced_report(traces, benchmark=UNPACKAGED.named)
+
+    with pytest.raises(ValueError, match="no benchmark 'climate-spring' at version 2"):
+        figures.draw(report, traces=traces, highlight=[], out=tmp_path / "packaged")
+    written = figures.draw(
+        report, traces=traces, highlight=[], out=tmp_path / "given", benchmarks=[UNPACKAGED]
+    )
+    assert tmp_path / "given" / "air.pdf" in written
+
+    # And from the command, the benchmark's file given.
+    benchmark = tmp_path / "benchmark.json"
+    benchmark.write_text(UNPACKAGED.model_dump_json(indent=2))
+    directory = tmp_path / "traces"
+    directory.mkdir()
+    for trace in traces:
+        (directory / f"{trace.policy}.json").write_text(trace.model_dump_json())
+    monkeypatch.setattr(figures, "_read_report", lambda _: report)
+    said: list[str] = []
+    given = ["draw", "report.json", "--traces", str(directory), "--out", str(tmp_path / "cli")]
+
+    assert figures.main([*given, "--benchmark", str(benchmark)], said=said.append) == 0
+    assert str(tmp_path / "cli" / "air.png") in said
 
 
 def _results(tmp_path: Path) -> Path:

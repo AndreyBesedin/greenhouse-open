@@ -4,11 +4,12 @@ course, from its records run again (decisions 0081 and 0082).
     python -m research.benchmarks.figures traces REPORT RESULTS... \\
         --condition N --policies LABEL... --authorisation FILE --out TRACES
     python -m research.benchmarks.figures draw REPORT --traces TRACES \\
-        --highlight LABEL... [--air LABEL...] --out FIGURES
+        --highlight LABEL... [--air LABEL...] [--benchmark FILE] --out FIGURES
 
 `REPORT` is the report's `report.json` (`greenhouse_sim.evaluation
 report`), `RESULTS` the experiments' directories it was made from, and a
-`LABEL` a policy's in the report: `P3`, or a reference's id.
+`LABEL` a policy's in the report: `P3`, or a reference's id. `FILE` is the
+benchmark's file, for a report on a benchmark not packaged.
 
 - **`traces`** finds each named policy's episode on condition `N` among
   the report's records, checks its record against the digest the report
@@ -21,8 +22,10 @@ report`), `RESULTS` the experiments' directories it was made from, and a
 - **`draw`** writes three figures, each as PDF and as PNG, the same bytes
   for the same inputs and matplotlib:
   - `priced`: (a) each policy's priced score on each condition and its mean,
-    at the stated prices; (b) each highlighted matched policy's difference
-    from the comparator, condition by condition, with the mean's interval;
+    at the stated prices, on a log scale unless a score is zero or less;
+    (b) each highlighted matched policy's difference from the comparator,
+    condition by condition, with the mean's interval where the report
+    gives one;
     (c) the highlighted policies' and the references' means with the
     penalty prices at half, as stated and double. What a panel leaves out
     it names, with its values.
@@ -31,7 +34,9 @@ report`), `RESULTS` the experiments' directories it was made from, and a
     their mean, the matched policies no other beats on both joined.
   - `air`, from the traces: each traced policy's house air on the
     condition, against the benchmark's bands in the hours they hold, its
-    warm-up shaded, with the hours outside each band it was scored on.
+    warm-up shaded, with the hours outside each band it was scored on. A
+    trace is refused unless it is of an episode the report gives, by its
+    policy, condition, experiment, episode and record's digest.
 
 Every number drawn is the report's, or the traces' read from a record
 that replays to the report's digest; each mean drawn is checked against
@@ -62,6 +67,7 @@ from greenhouse_protocol.benchmark import (
     MeasureNamed,
     MeasureValue,
     NotComparable,
+    read_benchmark,
 )
 from greenhouse_protocol.experiment import EpisodeRecord
 from greenhouse_protocol.measuring import Interval, within_hours
@@ -135,9 +141,11 @@ AIR_LINE_PT: Final = 0.5
 AIR_TICK_C: Final = 5.0
 PNG_DPI: Final = 300
 # A panel's limits beyond its data, as a share of their range, and as a
-# factor on a log axis.
+# factor on a log axis; and the room after the highest score for the means'
+# values, as a share of a linear axis's range.
 PAD: Final = 0.06
 LOG_PAD: Final = 1.15
+LINEAR_LABELS_ROOM: Final = 0.25
 # A log axis's ticks, at these times each power of ten.
 LOG_STEPS: Final = (1, 2, 5)
 # The space between the matched policies' rows and the references', in rows;
@@ -444,10 +452,13 @@ def _agrees(drawn: float, reported: float, said: str) -> None:
 
 @dataclass(frozen=True)
 class DifferenceDrawn:
+    """A matched policy's difference from the comparator, and its mean's
+    interval: none where the report gives none, as over one condition."""
+
     policy: str
     by_condition: tuple[float, ...]
     mean: float
-    interval: tuple[float, float]
+    interval: tuple[float, float] | None
 
 
 @dataclass(frozen=True)
@@ -494,8 +505,6 @@ def priced_drawn(report: BenchmarkReport) -> PricedDrawn:
         )
     differences = {}
     for difference in reported.differences:
-        if difference.interval is None:
-            raise ValueError(f"{difference.policy}'s difference has no interval")
         drawn = DifferenceDrawn(
             policy=difference.policy,
             by_condition=tuple(
@@ -702,6 +711,13 @@ def draw_priced(drawn: PricedDrawn, styled: dict[str, Styled], out: Path) -> lis
     return _save(figure, out, "priced")
 
 
+def _interval_said(interval: tuple[float, float] | None, *, figures: bool = False) -> str:
+    if interval is None:
+        return "no interval"
+    low, high = interval
+    return f"{_signed(low, figures=figures)} to {_signed(high, figures=figures)}"
+
+
 def _draw_scores(axes: Axes, drawn: PricedDrawn, styled: dict[str, Styled]) -> None:
     labels = _order(styled, list(drawn.by_condition))
     positions = _rows(labels, styled)
@@ -720,18 +736,30 @@ def _draw_scores(axes: Axes, drawn: PricedDrawn, styled: dict[str, Styled]) -> N
             fontsize=SMALL_PT,
             color=SECONDARY,
         )
-    axes.set_xscale("log")
     every = [value for values in drawn.by_condition.values() for value in values]
-    low, high = min(every), max(every)
-    axes.set_xlim(low / LOG_PAD, high * LOG_PAD**3)
-    _plain_log_ticks(axes, low / LOG_PAD, high * LOG_PAD**3)
+    scale = _score_axis(axes, min(every), max(every))
     axes.set_yticks([positions[label] for label in labels])
     axes.set_yticklabels([styled[label].caption for label in labels])
     axes.invert_yaxis()
     axes.grid(axis="x")
     axes.set_axisbelow(True)
     axes.tick_params(axis="y", length=0)
-    axes.set_xlabel(f"Priced score ({drawn.unit}, log scale)")
+    axes.set_xlabel(f"Priced score ({drawn.unit}{scale})")
+
+
+def _score_axis(axes: Axes, low: float, high: float) -> str:
+    """The scores' axis, with room for the means' values after the highest:
+    a log one, when every score is above zero, as they span powers of ten;
+    a linear one when a score is zero, which a log one has no place for.
+    Gives what the axis's label says of its scale."""
+    if low <= 0:
+        left, right = _padded(low, high)
+        axes.set_xlim(left, right + LINEAR_LABELS_ROOM * (right - left))
+        return ""
+    axes.set_xscale("log")
+    axes.set_xlim(low / LOG_PAD, high * LOG_PAD**3)
+    _plain_log_ticks(axes, low / LOG_PAD, high * LOG_PAD**3)
+    return ", log scale"
 
 
 def _rows(labels: Sequence[str], styled: dict[str, Styled]) -> dict[str, float]:
@@ -754,11 +782,12 @@ def _draw_differences(axes: Axes, drawn: PricedDrawn, styled: dict[str, Styled])
     for row, label in enumerate(shown):
         difference, style = drawn.differences[label], styled[label]
         _conditions(axes, difference.by_condition, [row] * len(difference.by_condition), style)
-        low, high = difference.interval
-        axes.plot([low, high], [row, row], color=style.colour, linewidth=2 * LINE_PT, zorder=3)
+        if difference.interval is not None:
+            low, high = difference.interval
+            axes.plot([low, high], [row, row], color=style.colour, linewidth=2 * LINE_PT, zorder=3)
         _mean(axes, difference.mean, row, style)
         axes.annotate(
-            f"{_signed(difference.mean)} ({_signed(low)} to {_signed(high)})",
+            f"{_signed(difference.mean)} ({_interval_said(difference.interval)})",
             (difference.mean, row),
             xytext=(0, 7),
             textcoords="offset points",
@@ -779,8 +808,7 @@ def _draw_differences(axes: Axes, drawn: PricedDrawn, styled: dict[str, Styled])
         return []
     said = "; ".join(
         f"{label} {_signed(drawn.differences[label].mean, figures=True)}"
-        f" ({_signed(drawn.differences[label].interval[0], figures=True)}"
-        f" to {_signed(drawn.differences[label].interval[1], figures=True)})"
+        f" ({_interval_said(drawn.differences[label].interval, figures=True)})"
         for label in left_out
     )
     return [f"Not drawn in (b), each its mean difference and interval: {said}."]
@@ -1057,19 +1085,47 @@ def _staircase(points: Sequence[tuple[float, float]]) -> tuple[list[float], list
     return xs, ys
 
 
+def of_the_report(report: BenchmarkReport, traces: Sequence[AirTrace]) -> None:
+    """Refuses a trace that is not of an episode the report gives: one of
+    another run, or of another of its experiments, kept in the same
+    directory."""
+    recorded = {
+        (each.policy, each.condition, each.experiment_id, each.episode, each.record_digest)
+        for each in report.records
+    }
+    for trace in traces:
+        key = (
+            trace.policy,
+            trace.condition,
+            trace.experiment_id,
+            trace.episode,
+            trace.record_digest,
+        )
+        if key not in recorded:
+            raise ValueError(
+                f"{trace.policy}'s trace, of episode {trace.episode} of {trace.experiment_id!r}"
+                f" on condition {trace.condition} with record digest {trace.record_digest},"
+                " is not of a record the report gives"
+            )
+
+
 def draw_air(
     traces: Sequence[AirTrace],
     report: BenchmarkReport,
     styled: dict[str, Styled],
     out: Path,
+    *,
+    benchmarks: Sequence[Benchmark] = (),
 ) -> list[Path]:
-    """The air figure: see the module."""
-    benchmark = benchmark_named(report.benchmark)
-    bands = temperature_bands(benchmark)
-    outside = outside_band_measures(report)
+    """The air figure, on the report's benchmark, packaged or among
+    `benchmarks`: see the module."""
     conditions = {trace.condition for trace in traces}
     if len(conditions) != 1:
         raise ValueError(f"the traces are on conditions {sorted(conditions)}, not one")
+    of_the_report(report, traces)
+    benchmark = benchmark_named(report.benchmark, benchmarks)
+    bands = temperature_bands(benchmark)
+    outside = outside_band_measures(report)
     ordered = sorted(traces, key=lambda trace: list(styled).index(trace.policy))
     figure, panels = plt.subplots(
         len(ordered),
@@ -1173,15 +1229,21 @@ def _air_legend(figure: Figure, bands: Sequence[Band]) -> None:
 
 
 def draw(
-    report: BenchmarkReport, *, traces: Sequence[AirTrace], highlight: Sequence[str], out: Path
+    report: BenchmarkReport,
+    *,
+    traces: Sequence[AirTrace],
+    highlight: Sequence[str],
+    out: Path,
+    benchmarks: Sequence[Benchmark] = (),
 ) -> list[Path]:
-    """Every figure the report and the traces give: see the module."""
+    """Every figure the report and the traces give, the air's on the
+    report's benchmark, packaged or among `benchmarks`: see the module."""
     styled = styles(report, highlight)
     with mpl.rc_context(STYLE):
         written = draw_priced(priced_drawn(report), styled, out)
         written += draw_trade_off(trade_off_drawn(report), styled, out)
         if traces:
-            written += draw_air(traces, report, styled, out)
+            written += draw_air(traces, report, styled, out, benchmarks=benchmarks)
     return written
 
 
@@ -1213,6 +1275,9 @@ def main(argv: Sequence[str] | None = None, *, said: Callable[[str], None] = pri
     figures.add_argument(
         "--air", nargs="+", help="the traced policies the air figure shows, by default every one"
     )
+    figures.add_argument(
+        "--benchmark", type=Path, help="the benchmark's file, if the report's is not packaged"
+    )
     figures.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     report = _read_report(args.report)
@@ -1230,7 +1295,10 @@ def main(argv: Sequence[str] | None = None, *, said: Callable[[str], None] = pri
     found = read_traces(args.traces) if args.traces is not None else []
     if args.air is not None:
         found = chosen(found, args.air)
-    for path in draw(report, traces=found, highlight=args.highlight, out=args.out):
+    given = () if args.benchmark is None else (read_benchmark(args.benchmark.read_text()),)
+    for path in draw(
+        report, traces=found, highlight=args.highlight, out=args.out, benchmarks=given
+    ):
         said(str(path))
     return 0
 
