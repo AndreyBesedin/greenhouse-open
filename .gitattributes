@@ -9,3 +9,5 @@ greenhouse_sim/web/public/fields/*.json linguist-generated=true
 greenhouse_sim/web/package-lock.json linguist-generated=true
 greenhouse_sim/web/e2e/visual/runAnswers.json.gz linguist-generated=true
 greenhouse_sim/greenhouse_sim/baselines/agc4_reference_setpoints.json linguist-generated=true
+greenhouse_sim/greenhouse_sim/benchmarks/climate-spring-air-bias-*.json linguist-generated=true
+greenhouse_sim/greenhouse_sim/scenarios/layouts/benchmark_greenhouse/air_bias_*.json linguist-generated=true

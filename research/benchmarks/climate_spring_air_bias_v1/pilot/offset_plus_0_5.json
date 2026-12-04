@@ -1,0 +1,60 @@
+{
+  "principal": {
+    "kind": "policy",
+    "id": "climate_policy"
+  },
+  "end_s": 604800.0,
+  "conditions": [
+    {
+      "seed": 1,
+      "weather": null,
+      "duration_days": null
+    }
+  ],
+  "compute_budget_s": 10.0,
+  "budget": {
+    "budget_id": "observations_only",
+    "forecasts": [],
+    "assets": [],
+    "full_state": false,
+    "oracle": false
+  },
+  "benchmark": {
+    "name": "climate-spring-air-bias-plus-0-5",
+    "version": 1,
+    "digest": "a92aa60ce6c460ecfe44331fee11ccd41f2b3abf6e9060637e0f96a985ef6d50"
+  },
+  "experiment_id": "air_bias_pilot_plus_0_5",
+  "scenario_id": "benchmark_greenhouse",
+  "policies": [
+    {
+      "factory": "greenhouse_sim.baselines.nothing_on:NothingOn"
+    },
+    {
+      "factory": "greenhouse_sim.baselines.naive_heating:NaiveHeating",
+      "settings": {
+        "on_below_c": 15.0,
+        "off_above_c": 17.0
+      }
+    },
+    {
+      "factory": "greenhouse_sim.baselines.thermostat_and_vents:ThermostatAndVents",
+      "settings": {
+        "heating_day_c": 19.0,
+        "heating_night_c": 16.0,
+        "venting_day_c": 25.0,
+        "venting_night_c": 19.0
+      }
+    },
+    {
+      "factory": "greenhouse_sim.baselines.katzin_2021_controls:Katzin2021Controls",
+      "settings": {
+        "day_sensor": "par_roof"
+      }
+    },
+    {
+      "factory": "greenhouse_sim.baselines.agc4_reference_setpoints:Agc4ReferenceSetpoints"
+    }
+  ],
+  "layout": "air_bias_plus_0_5"
+}
