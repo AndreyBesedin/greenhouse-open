@@ -188,15 +188,19 @@ def _policy(label: str, place: int) -> PolicyReported:
     )
 
 
-def _measure(values: Mapping[str, Sequence[float | NotComparable]]) -> MeasureReported:
+def _measure(
+    values: Mapping[str, Sequence[float | NotComparable]],
+    named: tuple[str, str] = HEAT,
+    role: MeasureRole = MeasureRole.COMPARED,
+) -> MeasureReported:
     return MeasureReported(
-        name=HEAT[0],
+        name=named[0],
         version=1,
         digest=DIGEST,
         of=None,
-        unit=HEAT[1],
-        measure_class=MeasureClass.CLIMATE,
-        role=MeasureRole.COMPARED,
+        unit=named[1],
+        measure_class=MeasureClass.CLIMATE if role == MeasureRole.COMPARED else MeasureClass.CROP,
+        role=role,
         values=tuple(
             PolicyValues(
                 policy=policy,
@@ -282,3 +286,23 @@ def test_a_value_not_comparable_is_left_out() -> None:
         ("P3", -0.5),
         ("P3", 0.5),
     ]
+
+
+def test_a_measure_only_reported_is_not_compared() -> None:
+    """The crop model's harvest, reported on a climate benchmark and never
+    compared (decision 0081), is left in the reports, not paired."""
+    harvest = ("harvest", "g m⁻²")
+    reports = [
+        _report(
+            offset,
+            measures=(
+                _measure(HEATS[offset]),
+                _measure(HEATS[offset], named=harvest, role=MeasureRole.REPORTED),
+            ),
+        )
+        for offset in air_bias.OFFSETS_K
+    ]
+
+    paired = air_bias.compare(reports, BOOTSTRAP)
+
+    assert {each.measure for each in paired} == {HEAT[0]}

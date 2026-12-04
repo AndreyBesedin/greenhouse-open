@@ -70,8 +70,8 @@ Each policy at −0.5 K and at +0.5 K against itself at no offset, paired by
 condition: the difference on each condition, its mean over the ten, and its
 95 % interval, by a percentile bootstrap over the conditions with the
 reports' own 10 000 resamples from seed 0. Each benchmark's report gives
-every measure. The comparison pairs every whole measure it gives, among
-them:
+every measure. The comparison pairs every whole measure the benchmarks
+compare, among them:
 
 - the heat given (MJ m⁻²);
 - the air outside the day band and the night band (K·h), and the hours
@@ -81,7 +81,9 @@ them:
 - the decisions skipped.
 
 Each report also gives its feasibility counts and its matched policies'
-differences from P3 at its own offset.
+differences from P3 at its own offset. The crop model's harvest, which the
+benchmarks report and never compare (decision 0081), stays in the reports
+and is not paired.
 
 **What is expected,** stated before the run and not a result: a policy
 that holds the air at a line by its sensors reads it warmer than it is when

@@ -19,9 +19,11 @@ priorities' next experiments, item 3).
   package and the runner); a test holds them to this command.
 - **`compare`** reads each benchmark's report (`greenhouse_sim.evaluation
   report`, its `report.json`), one at each offset, and pairs each policy at
-  each offset with itself at no offset, condition by condition. For each of
-  the reports' whole measures it gives the difference's mean over the
-  conditions and its 95 % interval, by the reports' own bootstrap. It
+  each offset with itself at no offset, condition by condition. For each
+  whole measure the benchmarks compare it gives the difference's mean over
+  the conditions and its 95 % interval, by the reports' own bootstrap. A
+  measure they only report, such as the crop model's harvest, is never
+  compared (decision 0081) and stays in the reports. It
   refuses reports whose benchmarks are not the ones written here, or whose
   conditions or policies differ. It writes `comparison.json` and
   `comparison.md` into `OUT`.
@@ -41,7 +43,7 @@ from pathlib import Path
 from statistics import fmean
 from typing import Any, Final
 
-from greenhouse_protocol.benchmark import NotComparable, read_benchmark
+from greenhouse_protocol.benchmark import MeasureRole, NotComparable, read_benchmark
 from greenhouse_sim.evaluation.comparisons import Bootstrap
 from greenhouse_sim.evaluation.report import BenchmarkReport, MeasureReported
 
@@ -247,7 +249,7 @@ def _values(reported: MeasureReported, policy: str) -> list[float] | None:
 
 def compare(reports: Sequence[BenchmarkReport], bootstrap: Bootstrap) -> list[Paired]:
     """Each policy at each offset against itself at none, on each whole
-    measure the reports give, in the base report's order."""
+    measure the benchmarks compare, in the base report's order."""
     by_offset = {_offset_of(report): report for report in reports}
     if len(by_offset) != len(reports):
         raise ValueError("two reports at one offset")
@@ -255,7 +257,9 @@ def compare(reports: Sequence[BenchmarkReport], bootstrap: Bootstrap) -> list[Pa
     base = by_offset[BASE_K]
     paired = []
     for reported in base.measures:
-        if reported.of is not None:
+        # A part of a measure (a device, a status) is not paired, and a
+        # measure only reported, such as the crop's harvest, never compared.
+        if reported.of is not None or reported.role != MeasureRole.COMPARED:
             continue
         for policy in base.policies:
             at_base = _values(reported, policy.label)
