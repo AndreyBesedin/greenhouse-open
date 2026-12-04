@@ -153,7 +153,11 @@ archive: what it found to fix is fixed, and what it planned was done in
    ([decision 0057](../decisions/0057-a-published-model-is-reproduced-and-validated-before-the-crops-grow.md),
    proposed): two published tomato models reproduced and made P14 models, a validation
    on measured data, a bounded Modelica comparison, and the evaluation of policies.
-   The projects' own documents keep their scope.
+   The projects' own documents keep their scope. Its
+   [next experiments](research-validation-priorities.md#next-experiments-and-their-gates)
+   follow the first benchmark's result: the economic controller made repeatable,
+   P25 closed, sensor robustness, then matched learning and predictive policies
+   and recorded-data replay, beside the models' fidelity.
 2. **[P20](p20-crop-parameter-assets.md), beside them, then [P21](p21-rows-of-different-crops.md):**
    crop parameters as versioned assets are the research priorities' last item, and
    their condition holds, both tomato models carrying versioned parameters, so P20
