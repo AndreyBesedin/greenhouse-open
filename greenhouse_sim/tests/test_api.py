@@ -120,6 +120,7 @@ def test_a_runs_manifest_is_served_and_refused_as_its_run_is(simulator: Simulato
 # The scenarios with more than their default layout, and their others.
 OTHER_LAYOUTS = {
     "airflow_box": ["open"],
+    "benchmark_greenhouse": ["air_bias_minus_0_5", "air_bias_plus_0_5"],
     "tomato_compartment": ["propagation"],
     "sensor_lab": ["blocked"],
 }
