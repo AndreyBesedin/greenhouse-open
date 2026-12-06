@@ -48,6 +48,8 @@ call for that is not part of the packages: nothing in `greenhouse_sim`,
   [A sensor-offset experiment](benchmarks/climate_spring_air_bias_v1/README.md),
   stated before it runs: the same policies on three benchmarks alike but
   for the house's air temperature sensors' bias, each policy paired with
-  itself at no offset by [`benchmarks/air_bias.py`](benchmarks/air_bias.py).
+  itself at no offset by [`benchmarks/air_bias.py`](benchmarks/air_bias.py),
+  and its held-out run's three reports and comparison, as written, with
+  the time it took and what it shows.
 
 The memos that plan this work are in [`docs/research/`](../docs/research/README.md).

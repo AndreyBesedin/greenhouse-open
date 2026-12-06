@@ -285,6 +285,15 @@ comparator, measures, budgets, number of episodes and handling of failures.
    ([the benchmark](../../research/benchmarks/climate_spring_v1/README.md)).
    That motivates the experiment. It does not show an effect.
 
+   **The first experiment has run,** at offsets of 0 and ±0.5 K
+   ([its statement and result](../../research/benchmarks/climate_spring_air_bias_v1/README.md#the-run)).
+   Each policy that heats gave 5.6 % to 6.6 % less heat when its sensors
+   read 0.5 K high, and about as much more when they read low. The
+   conventional controller's air moved outside its bands the other way
+   from the other policies', and its priced score ranked first of the
+   matched policies at +0.5 K and third at −0.5 K. Which side of a band each
+   policy's air leaves by is the next measurement, before noise and gaps.
+
 ### Next: policies and recorded observations
 
 4. **A matched learning policy:** a small climate-control policy, from an

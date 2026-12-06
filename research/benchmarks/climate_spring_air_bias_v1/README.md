@@ -153,3 +153,92 @@ kept; its condition is a tuning one, not held out.
 - A decision over its compute budget is skipped, as the benchmark says,
   and counted in the report (`decisions-skipped`); it is no reason to run
   again.
+
+## The run
+
+Written after the run; everything above is as merged before it, at
+50ae1bbf, which ran it.
+
+It ran as stated, from that commit, on one machine, the three experiments
+at once, 8 episodes at a time each, in 2 hours 55 minutes from its start
+to its last episode and 57.5 hours of processor time, against the pilot's
+estimate of 43; the reports and the comparison took 30 s more. Its
+records and scores are 2.3 GB, none of them stored. Its reports are
+[`held_out/report_minus_0_5/report.md`](held_out/report_minus_0_5/report.md),
+[`held_out/report_0/report.md`](held_out/report_0/report.md) and
+[`held_out/report_plus_0_5/report.md`](held_out/report_plus_0_5/report.md),
+and its comparison
+[`held_out/comparison/comparison.md`](held_out/comparison/comparison.md),
+as written.
+
+Nothing went wrong: no episode was stopped or failed, so each of the 150
+ran once. No decision was skipped, and every action given was carried
+out. P0 came out the same at every offset, condition by condition, on 30
+of its 32 measures, the harvest among them; the other two are its
+decisions' times.
+
+**Heat.** Each policy that heats gave less at +0.5 K and more at −0.5 K,
+on every condition: P2, P3 and P4 by 2.0 to 2.2 MJ m⁻² each way, 5.6 % to
+6.6 % of their heat at no offset, and P1 by 1.4 to 1.5 MJ m⁻².
+
+**The bands,** each policy against itself at no offset, in K·h:
+
+| Policy | Band | At no offset | At −0.5 K | At +0.5 K |
+| --- | --- | --- | --- | --- |
+| P2 | night | 14.9 | −6.4 (−7.4 to −5.4) | +9.0 (7.7 to 10.2) |
+| P2 | day | 4.6 | −0.8 (−1.1 to −0.6) | +2.0 (1.6 to 2.4) |
+| P3 | night | 1.07 | +1.46 (1.15 to 1.77) | −0.40 (−0.48 to −0.32) |
+| P3 | day | 7.5 | +4.9 (3.2 to 6.5) | −1.4 (−2.8 to −0.05) |
+| P4 | night | 0.29 | −0.06 (−0.21 to 0.10) | +0.93 (0.45 to 1.41) |
+| P4 | day | 10.1 | −2.4 (−3.2 to −1.6) | +4.3 (3.8 to 4.9) |
+
+P2 and P4 moved the way the statement expected: their air was longer
+outside its bands when their sensors read high, and shorter, or as short,
+when they read low. P3 moved the other way, on both bands: at −0.5 K it
+gave more heat and its air was longer outside them. It met the day's tolerance on 6 conditions
+at no offset and at +0.5 K, and on 2 at −0.5 K; it and P4 met the night's
+on all ten at every offset. The thermostat (P2) met the night's on none
+at no offset and at +0.5 K, and on 3 at −0.5 K.
+
+**The priced score and the ranking.** At no offset, the grower's proxy
+(P4) has the lowest priced score, 1.20 EUR m⁻², then the conventional
+controller (P3), 1.23, then the thermostat, 1.40; the intervals of their
+differences from P3, −0.12 to 0.05 and −0.01 to 0.33, hold zero. An
+offset moved P3 away from the other two:
+
+- **At +0.5 K,** P3 is first, at 1.12, lower by 0.11 (0.07 to 0.15) than
+  at no offset; P4 is above it by 0.18 (0.11 to 0.26) and P2 by 0.55
+  (0.38 to 0.73), and the order holds at half and at twice the penalty
+  prices.
+- **At −0.5 K,** P3 is third, at 1.48, higher by 0.25 (0.19 to 0.30); P4
+  is below it by 0.30 (0.18 to 0.41) and P2 by 0.25 (0.06 to 0.44), and at
+  half the penalty prices P2 ranks first.
+
+P2's, P4's and P1's priced scores rose at +0.5 K, and P2's and P1's fell
+at −0.5 K; P4's difference there, −0.02 (−0.04 to 0.01), holds zero. No
+policy but P0 had its air above the humidity limit at any offset.
+
+## What the result shows, and what it does not
+
+How an offset of half a kelvin in the house's two air temperature sensors
+moved five rule-based policies, in this simulator's benchmark greenhouse,
+on ten conditions of its spring weather; not how it would in a
+greenhouse, nor at other offsets or with other errors in the readings.
+
+- **The heat** moved as stated before the run, by about the same amount
+  each way, on every condition.
+- **The ranking** rests on the sensors: at no offset the intervals of P4's
+  and P2's differences from P3 hold zero, and half a kelvin either way
+  puts the conventional controller first or third.
+- **Which side of a band each policy's air left by,** and so why P3's
+  moved the other way, is not measured here. The band measures add the
+  air below a band and the air above it, and the run keeps neither apart:
+  that P2's and P4's air left by the foot, as the statement expected, is
+  not shown either. P3's lines say where to look: by night it heats to
+  18.5 °C as its sensors read, 3.5 K above the band's foot and 1.5 K below
+  its top, and by day it starts venting at 24.5 °C and opens fully at
+  28.5 °C, across the band's top at 26 °C. Its episodes run again from
+  their records, with `figures.py traces`, give its air, and which side of
+  each band it leaves by.
+- **The crop model's harvest** is reported in each report, and never
+  compared.
