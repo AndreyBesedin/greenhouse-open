@@ -2,6 +2,7 @@
 read of the report, the bands they draw, the records they run again, and
 the same bytes for the same inputs."""
 
+import json
 import shutil
 from datetime import date
 from pathlib import Path
@@ -519,3 +520,55 @@ def test_the_air_figure_shows_the_traces_chosen() -> None:
     assert [each.policy for each in figures.chosen(traces, ["P0", "P2"])] == ["P0", "P2"]
     with pytest.raises(ValueError, match="no trace of \\['P1'\\]"):
         figures.chosen(traces, ["P1"])
+
+
+# The night's warm side in `_trace`'s air, which climbs from 18 °C at
+# midnight by 0.25 K an hour: from 19 h to midnight, 22.75 °C to 23.75 °C,
+# held an hour each, above the night band's top of 20 °C by 16.25 K·h, on
+# each of the six days after the warm-up; within the day's band, and the
+# night's after midnight.
+NIGHTS_ABOVE_KH = 6 * (2.75 + 3.0 + 3.25 + 3.5 + 3.75)
+NIGHTS_ABOVE_H = 6 * 5.0
+
+
+def _sided_report(trace: figures.AirTrace, night_kh: float) -> BenchmarkReport:
+    """A report giving the trace's record, its band measures `night_kh` by
+    night and none by day on the trace's condition."""
+    measures = tuple(
+        _measure(OUTSIDE_BY_NIGHT, "K·h", {trace.policy: [night_kh, 0.0]})
+        if each.name == OUTSIDE_BY_NIGHT.name
+        else _measure(OUTSIDE_BY_DAY, "K·h", {trace.policy: [0.0, 0.0]})
+        if each.name == OUTSIDE_BY_DAY.name
+        else each
+        for each in _report().measures
+    )
+    return _traced_report([trace], measures=measures)
+
+
+def test_a_bands_two_sides_are_its_air_below_the_foot_and_above_the_top() -> None:
+    trace = _trace("P2")
+    sides = figures.band_sides(_sided_report(trace, NIGHTS_ABOVE_KH), [trace])
+    by_goal = {each.goal: each for each in sides}
+    assert set(by_goal) == {"air-temperature-by-day", "air-temperature-by-night"}
+    night = by_goal["air-temperature-by-night"]
+    assert (night.below_kh, night.below_h) == (0.0, 0.0)
+    assert night.above_kh == pytest.approx(NIGHTS_ABOVE_KH, abs=1e-9)
+    assert night.above_h == pytest.approx(NIGHTS_ABOVE_H, abs=1e-9)
+    day = by_goal["air-temperature-by-day"]
+    assert (day.below_kh, day.above_kh, day.below_h, day.above_h) == (0.0, 0.0, 0.0, 0.0)
+
+
+def test_two_sides_that_do_not_add_to_the_reports_value_are_refused() -> None:
+    trace = _trace("P2")
+    with pytest.raises(ValueError, match="below and above"):
+        figures.band_sides(_sided_report(trace, NIGHTS_ABOVE_KH + 1.0), [trace])
+
+
+def test_the_sides_are_written_as_json_and_as_a_table(tmp_path: Path) -> None:
+    trace = _trace("P2")
+    sides = figures.band_sides(_sided_report(trace, NIGHTS_ABOVE_KH), [trace])
+    paths = figures.write_sides(sides, tmp_path)
+    assert [path.name for path in paths] == ["sides.json", "sides.md"]
+    read = [figures.Sides.model_validate(each) for each in json.loads(paths[0].read_text())]
+    assert read == sides
+    assert "| P2 | air-temperature-by-night | 1 | 0 | 97.5 | 0 | 30 |" in paths[1].read_text()

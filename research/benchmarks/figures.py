@@ -5,6 +5,8 @@ course, from its records run again (decisions 0081 and 0082).
         --condition N --policies LABEL... --authorisation FILE --out TRACES
     python -m research.benchmarks.figures draw REPORT --traces TRACES \\
         --highlight LABEL... [--air LABEL...] [--benchmark FILE] --out FIGURES
+    python -m research.benchmarks.figures sides REPORT TRACES... \\
+        [--benchmark FILE] --out SIDES
 
 `REPORT` is the report's `report.json` (`greenhouse_sim.evaluation
 report`), `RESULTS` the experiments' directories it was made from, and a
@@ -38,6 +40,17 @@ benchmark's file, for a report on a benchmark not packaged.
     trace is refused unless it is of an episode the report gives, by its
     policy, condition, experiment, episode and record's digest.
 
+- **`sides`** reads traces, of any conditions (`TRACES...`, each a
+  `traces` directory), and gives, for each trace and each temperature band
+  it is scored against, how far its air is below the band's foot and how
+  far above its top: K·h and hours, in the band's hours after the warm-up,
+  each minute's air held to the next, as the measure is scored
+  (`measuring.held`). The band's measure adds the two, and keeps neither
+  apart. Each trace is refused unless it is of a record the report gives,
+  and unless its two sides add to the report's own value of the band's
+  measure on its condition. It writes `sides.json` and `sides.md`, each
+  policy's means over its conditions and each condition's, into `SIDES`.
+
 Every number drawn is the report's, or the traces' read from a record
 that replays to the report's digest; each mean drawn is checked against
 the report's own. The highlighted policies, three at most, take a colour
@@ -46,6 +59,7 @@ figure.
 """
 
 import argparse
+import json
 import math
 import multiprocessing
 import sys
@@ -70,7 +84,7 @@ from greenhouse_protocol.benchmark import (
     read_benchmark,
 )
 from greenhouse_protocol.experiment import EpisodeRecord
-from greenhouse_protocol.measuring import Interval, within_hours
+from greenhouse_protocol.measuring import Interval, held, within_hours
 from greenhouse_sim.core.clock import DAY_S
 from greenhouse_sim.evaluation.experiment_directory import EPISODES, EXPERIMENT_FILE
 from greenhouse_sim.evaluation.instruments import house_air
@@ -179,6 +193,7 @@ MINUS: Final = "\u2212"
 # The tolerance a mean drawn is checked to agree with the report's within,
 # relative: they are the same sums, added in another order.
 AGREE: Final = 1e-9
+HOUR_S: Final = 3600.0
 # The scale at which the penalty prices are as the benchmark states them.
 STATED: Final = 1.0
 # The goal a benchmark's air figure reads, and the instrument's quantity.
@@ -622,6 +637,103 @@ def outside_band_measures(report: BenchmarkReport) -> dict[str, MeasureNamed]:
     """The measure of how far outside each constraint an episode goes, by
     the constraint's goal."""
     return {each.goal: each.measure for each in report.feasibility}
+
+
+# -- each band's two sides --------------------------------------------------
+
+
+class Sides(_Model):
+    """How far a trace's air is outside a band: below its foot and above
+    its top, in K·h and in hours, over the hours the band is scored in."""
+
+    policy: str
+    condition: int
+    goal: str
+    below_kh: float
+    above_kh: float
+    below_h: float
+    above_h: float
+
+
+def band_sides(
+    report: BenchmarkReport, traces: Sequence[AirTrace], benchmarks: Sequence[Benchmark] = ()
+) -> list[Sides]:
+    """Each trace's two sides of each temperature band, on the report's
+    benchmark, packaged or among `benchmarks`: see the module."""
+    of_the_report(report, traces)
+    benchmark = benchmark_named(report.benchmark, benchmarks)
+    outside = outside_band_measures(report)
+    found = []
+    for trace in traces:
+        samples = list(zip(trace.times_s, trace.air_temperature_c, strict=True))
+        for band in temperature_bands(benchmark):
+            named = outside.get(band.goal_id)
+            if named is None:
+                raise ValueError(f"the report scores no measure of band {band.goal_id!r}")
+            below_kh = above_kh = below_s = above_s = 0.0
+            for seconds, value in held(samples, band.intervals):
+                if value < band.low:
+                    below_kh += seconds * (band.low - value)
+                    below_s += seconds
+                elif value > band.high:
+                    above_kh += seconds * (value - band.high)
+                    above_s += seconds
+            sides = Sides(
+                policy=trace.policy,
+                condition=trace.condition,
+                goal=band.goal_id,
+                below_kh=below_kh / HOUR_S,
+                above_kh=above_kh / HOUR_S,
+                below_h=below_s / HOUR_S,
+                above_h=above_s / HOUR_S,
+            )
+            reported = by_condition(measure(report, named))[trace.policy][trace.condition]
+            _agrees(
+                sides.below_kh + sides.above_kh,
+                reported,
+                f"{trace.policy}'s {named.name} on condition {trace.condition}, below and above",
+            )
+            found.append(sides)
+    return found
+
+
+def sides_markdown(sides: Sequence[Sides]) -> str:
+    """The sides as a reader reads them: each policy's means over its
+    conditions, by band, then each condition's."""
+    keys = sorted({(each.policy, each.goal) for each in sides})
+    lines = [
+        "| Policy | Band | Conditions | Below, K·h | Above, K·h | Below, h | Above, h |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for policy, goal in keys:
+        mine = [each for each in sides if (each.policy, each.goal) == (policy, goal)]
+        lines.append(
+            f"| {policy} | {goal} | {len(mine)} | {fmean(e.below_kh for e in mine):.3g}"
+            f" | {fmean(e.above_kh for e in mine):.3g} | {fmean(e.below_h for e in mine):.3g}"
+            f" | {fmean(e.above_h for e in mine):.3g} |"
+        )
+    lines += [
+        "",
+        "| Policy | Band | Condition | Below, K·h | Above, K·h | Below, h | Above, h |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for each in sorted(sides, key=lambda e: (e.policy, e.goal, e.condition)):
+        lines.append(
+            f"| {each.policy} | {each.goal} | {each.condition} | {each.below_kh:.3g}"
+            f" | {each.above_kh:.3g} | {each.below_h:.3g} | {each.above_h:.3g} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def write_sides(sides: Sequence[Sides], out: Path) -> list[Path]:
+    out.mkdir(parents=True, exist_ok=True)
+    as_json = out / "sides.json"
+    as_json.write_text(
+        json.dumps([each.model_dump(mode="json") for each in sides], indent=1) + "\n"
+    )
+    as_markdown = out / "sides.md"
+    as_markdown.write_text(sides_markdown(sides))
+    return [as_json, as_markdown]
 
 
 # -- drawing ---------------------------------------------------------------
@@ -1279,6 +1391,13 @@ def main(argv: Sequence[str] | None = None, *, said: Callable[[str], None] = pri
         "--benchmark", type=Path, help="the benchmark's file, if the report's is not packaged"
     )
     figures.add_argument("--out", type=Path, required=True)
+    split = commands.add_parser("sides", help="each band's air below its foot and above its top")
+    split.add_argument("report", type=Path, help="the report's report.json")
+    split.add_argument("traces", type=Path, nargs="+", help="the traces' directories")
+    split.add_argument(
+        "--benchmark", type=Path, help="the benchmark's file, if the report's is not packaged"
+    )
+    split.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     report = _read_report(args.report)
     if args.command == "traces":
@@ -1290,6 +1409,12 @@ def main(argv: Sequence[str] | None = None, *, said: Callable[[str], None] = pri
             authorisation=args.authorisation,
         )
         for path in write_traces(made, args.out, jobs=args.jobs):
+            said(str(path))
+        return 0
+    if args.command == "sides":
+        benchmarks = () if args.benchmark is None else (read_benchmark(args.benchmark.read_text()),)
+        read = [trace for directory in args.traces for trace in read_traces(directory)]
+        for path in write_sides(band_sides(report, read, benchmarks), args.out):
             said(str(path))
         return 0
     found = read_traces(args.traces) if args.traces is not None else []
