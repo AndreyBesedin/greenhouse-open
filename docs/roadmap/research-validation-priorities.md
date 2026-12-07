@@ -291,8 +291,11 @@ comparator, measures, budgets, number of episodes and handling of failures.
    read 0.5 K high, and about as much more when they read low. The
    conventional controller's air moved outside its bands the other way
    from the other policies', and its priced score ranked first of the
-   matched policies at +0.5 K and third at −0.5 K. Which side of a band each
-   policy's air leaves by is the next measurement, before noise and gaps.
+   matched policies at +0.5 K and third at −0.5 K. Its air, run again from
+   its records, left its bands mostly by the top, and reading low it ran
+   further over
+   ([the split](../../research/benchmarks/climate_spring_air_bias_v1/README.md#p3s-air-run-again)).
+   Which side the other policies' air leaves by is not yet measured.
 
 ### Next: policies and recorded observations
 

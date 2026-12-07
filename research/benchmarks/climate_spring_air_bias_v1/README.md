@@ -239,6 +239,43 @@ greenhouse, nor at other offsets or with other errors in the readings.
   its top, and by day it starts venting at 24.5 °C and opens fully at
   28.5 °C, across the band's top at 26 °C. Its episodes run again from
   their records, with `figures.py traces`, give its air, and which side of
-  each band it leaves by.
+  each band it leaves by: [below](#p3s-air-run-again).
 - **The crop model's harvest** is reported in each report, and never
   compared.
+
+## P3's air, run again
+
+Written after the result above. P3's 30 held-out episodes, run again from
+their records at 50ae1bbf with `figures.py traces`, 24 at a time, in
+64 minutes: each replayed to its record's digest, and gives its air every
+minute. `figures.py sides` splits each band's K·h into the air below the
+band's foot and the air above its top, as the measure scores it, and
+checks that the two add to the report's value; all 60 did. Its tables, as
+written:
+[`held_out/sides_minus_0_5/sides.md`](held_out/sides_minus_0_5/sides.md),
+[`held_out/sides_0/sides.md`](held_out/sides_0/sides.md) and
+[`held_out/sides_plus_0_5/sides.md`](held_out/sides_plus_0_5/sides.md).
+
+P3, the mean of the ten conditions, K·h (and hours):
+
+| Band | Offset | Below its foot | Above its top |
+| --- | --- | --- | --- |
+| day | −0.5 K | 0.50 (1.2 h) | 11.9 (19.3 h) |
+| day | none | 1.24 (2.3 h) | 6.23 (11.7 h) |
+| day | +0.5 K | 2.63 (4.3 h) | 3.40 (6.2 h) |
+| night | −0.5 K | 0 | 2.52 (5.3 h) |
+| night | none | 0.001 (0.01 h) | 1.06 (2.0 h) |
+| night | +0.5 K | 0.08 (0.6 h) | 0.58 (0.9 h) |
+
+- **P3's air left its bands mostly on the warm side:** at no offset, 83 %
+  of its K·h outside the day band, and all but a thousandth of the night
+  band's, were above the top.
+- **The offset moved the warm side most:** from −0.5 K to none to
+  +0.5 K, the air above the top fell on every condition, on both bands;
+  the air below the foot rose on every condition by day, and by night
+  never fell, rising on four. Its sensors reading low, P3 heated more and its air ran
+  further over the top; reading high, it ran over less, by more than it
+  went under. So its K·h moved the other way from P2's and P4's.
+- **Not measured:** why P3's air runs over the top, whether by its heating,
+  its venting band or the sun; and which side P2's and P4's air left by,
+  whose episodes were not run again.
