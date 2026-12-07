@@ -20,7 +20,13 @@ from an evaluation, and only in training:
   prices, negated and scaled by `reward_scale`. Its sum over an episode is
   the priced score as the sensors read it, from the run's start rather than
   after its warm-up; never the evaluator's, which reads the house's air
-  itself.
+  itself. The runner decides through the episode's end but not at the
+  run's, and gives a policy nothing after its last decision: on the
+  benchmark's seven days, the last five minutes' readings and the meter's
+  last hour, counted at the run's end, reach no policy, and training
+  counts neither. The policy's inputs do not tell that hour from the same
+  hour on any other day, so nothing in training rewards treating it
+  otherwise; the evaluator scores the whole window.
 
 An episode stopped before its end, by a new one or by `close`, stops its
 runner at its next decision.

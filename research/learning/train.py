@@ -12,7 +12,8 @@ item 4), each as its training's file (`TrainingConfig`) says.
   experiment names (`research.learning.episodes`), each on a condition
   drawn from the training seeds, `n_envs` of them at once, each in a
   process of its own. It writes into `OUT`, new or empty: a checkpoint of
-  the network every `checkpoint_every` steps and at the end, each a file of
+  the network every `checkpoint_every` steps, each after PPO's update on
+  the rollout that reached them, and at the end, each a file of
   networks as the policy reads it (`checkpoints/steps_<n>.json`, its one
   network under the training seed); each episode's return, length and what
   was counted (`monitor.csv`, the learning curve); and `training.json`: the
@@ -293,20 +294,29 @@ def train(config_path: Path, seed: int, out: Path, *, said: Callable[[str], None
         said(f"seed {seed}: checkpoint at {steps} steps")
 
     class Checkpoints(BaseCallback):  # type: ignore[misc,unused-ignore]
+        """A checkpoint as a rollout starts, once `checkpoint_every` more
+        decisions have been taken: after PPO's update on the rollout before,
+        so that a checkpoint's network has learned from every decision its
+        steps count."""
+
         def __init__(self) -> None:
             super().__init__()
             self.next = config.checkpoint_every
 
+        def _on_rollout_start(self) -> None:
+            steps = int(self.model.num_timesteps)
+            if steps >= self.next:
+                save(steps)
+                while self.next <= steps:
+                    self.next += config.checkpoint_every
+
         def _on_step(self) -> bool:
-            if self.num_timesteps >= self.next:
-                save(self.num_timesteps)
-                self.next += config.checkpoint_every
             return True
 
     started, cpu = time.time(), time.process_time()
     model.learn(total_timesteps=config.total_steps, callback=Checkpoints())
-    if not checkpoints or checkpoints[-1]["steps"] != model.num_timesteps:
-        save(model.num_timesteps)
+    # The last: after the last rollout's update, which no rollout follows.
+    save(model.num_timesteps)
     venv.close()
     summary = {
         "config": str(config_path),

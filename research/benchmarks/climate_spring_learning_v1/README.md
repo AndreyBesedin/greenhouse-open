@@ -64,15 +64,20 @@ is, by the runner, through the policy port:
   the benchmark's prices, negated and multiplied by 100. Summed over an
   episode, it is the priced score as the sensors read it, from the run's
   start rather than after its warm-up. The house's air is never read in
-  training: there is no privileged signal to declare.
+  training: there is no privileged signal to declare. The runner gives a
+  policy nothing after its last decision, five minutes before the run's
+  end, so training counts neither those minutes nor the meter's last hour,
+  counted at the end; the policy's inputs do not tell that hour from the
+  same hour on another day.
 - **Its settings:** 1,000,000 decisions for each of three training seeds,
   0, 1 and 2, each with 8 episodes at once; PPO's other settings in
   `training.json`, stable-baselines3's defaults but for the rollout (288
   decisions, a day, per episode), the batch (576), the outputs' initial
   spread (`log_std_init` −0.5) and the reward's scale, each set from the
   benchmark's day and its prices, not from a run's score.
-- **What each training run writes:** a checkpoint of its network every
-  100,000 decisions and at its end; its learning curve, every episode's
+- **What each training run writes:** a checkpoint of its network once
+  every 100,000 decisions, after PPO's update on the rollout that reached
+  them, and at its end; its learning curve, every episode's
   return and what it counted (`monitor.csv`); and the settings' digest,
   the libraries' versions and the time it took (`training.json`).
 
