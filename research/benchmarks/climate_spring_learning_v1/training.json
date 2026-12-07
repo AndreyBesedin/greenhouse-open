@@ -1,0 +1,32 @@
+{
+ "config_version": 1,
+ "experiment": "research/benchmarks/climate_spring_v1/tuning/matched.json",
+ "authorisation": "research/benchmarks/climate_spring_v1/held_out/authorisation.json",
+ "training_seeds": [1001, 1200],
+ "validation_seeds": [1, 2, 3, 4],
+ "held_out": [
+  "research/benchmarks/climate_spring_air_bias_v1/held_out/offset_minus_0_5.json",
+  "research/benchmarks/climate_spring_air_bias_v1/held_out/offset_0.json",
+  "research/benchmarks/climate_spring_air_bias_v1/held_out/offset_plus_0_5.json"
+ ],
+ "policy_seeds": [0, 1, 2],
+ "decide_every_s": 300.0,
+ "reward_scale": 100.0,
+ "total_steps": 1000000,
+ "checkpoint_every": 100000,
+ "ppo": {
+  "n_envs": 8,
+  "n_steps": 288,
+  "batch_size": 576,
+  "n_epochs": 10,
+  "learning_rate": 0.0003,
+  "gamma": 0.99,
+  "gae_lambda": 0.95,
+  "clip_range": 0.2,
+  "ent_coef": 0.0,
+  "vf_coef": 0.5,
+  "max_grad_norm": 0.5,
+  "log_std_init": -0.5,
+  "hidden": [64, 64]
+ }
+}

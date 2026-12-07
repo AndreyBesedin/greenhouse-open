@@ -317,6 +317,11 @@ comparator, measures, budgets, number of episodes and handling of failures.
    - **Compared** with the conventional baselines on the same conditions.
      Its training seeds are averaged within each condition before paired
      inference. A negative result is a result.
+
+   [Its statement](../../research/benchmarks/climate_spring_learning_v1/README.md)
+   is merged before it trains: what it reads and sets, its training
+   through the runner, how its networks are picked, and its held-out run
+   beside the matched policies.
 5. **A matched predictive controller:** a forecast with declared errors and
    provenance, under the matched policies' information budget, or
    persistence alone, against equally informed policies, on a new

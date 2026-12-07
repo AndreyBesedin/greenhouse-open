@@ -67,6 +67,17 @@ toolchain = [
     "uv==0.13.11",
     "poetry-core==2.5.0",
 ]
+# A learned climate policy's training (research/learning/train.py), run by
+# hand and never in CI: `uv sync --group learning`. `uv sync` leaves it out.
+# The policy it trains runs on NumPy alone (research/learning/policy.py), so
+# that evaluating it needs none of these. Torch is PyTorch's build for the
+# processor, from its own index: the policy is small, and the simulator, not
+# the network, sets the pace.
+learning = [
+    "stable-baselines3==2.9.2",
+    "gymnasium==1.4.0",
+    "torch==2.11.0",
+]
 
 [build-system]
 requires = ["uv_build>=0.12,<0.14"]
@@ -87,8 +98,15 @@ members = ["greenhouse_protocol", "greenhouse_sim", "greenhouse_adapters"]
 [tool.uv]
 build-constraint-dependencies = ["poetry-core==2.5.0"]
 
-# The packages' requirements of each other are met by the workspace's own.
+# The packages' requirements of each other are met by the workspace's own,
+# and the training's Torch by PyTorch's build for the processor.
 [tool.uv.sources]
 greenhouse-protocol = { workspace = true }
 greenhouse-sim = { workspace = true }
 greenhouse-adapters = { workspace = true }
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
