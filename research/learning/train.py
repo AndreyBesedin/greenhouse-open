@@ -561,7 +561,7 @@ def train(
     save(model.num_timesteps)
     venv.close()
     wall_s, learner_cpu_s = taken()
-    summary = {
+    summary: dict[str, object] = {
         "config": str(config_path),
         "config_sha256": config_sha256,
         "seed": seed,
@@ -573,7 +573,14 @@ def train(
         "resumed": resumed,
         "checkpoints": checkpoints,
     }
-    (out / TRAINING).write_text(json.dumps(summary, indent=1) + "\n")
+    return _finish(out, summary)
+
+
+def _finish(out: Path, summary: dict[str, object]) -> Path:
+    """Writes the training's summary, `training.json`, whole: the mark
+    that it has finished, so that a run stopped while writing it is not
+    taken for finished, and goes on from its state."""
+    _written(out / TRAINING, (json.dumps(summary, indent=1) + "\n").encode())
     return out / TRAINING
 
 

@@ -13,6 +13,7 @@ stopped training goes on from, refused unless left as it was kept."""
 import dataclasses
 import hashlib
 import json
+import os
 import shutil
 from collections.abc import Iterator
 from pathlib import Path
@@ -431,6 +432,23 @@ def test_a_stopped_training_goes_on_only_as_it_started(
     } | given
     with pytest.raises(ValueError, match=refused):
         train._resumable(tmp_path, **arguments)  # type: ignore[arg-type]
+
+
+def test_a_training_stopped_writing_its_summary_goes_on_from_its_state(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state = _stopped(tmp_path)
+
+    def stopped(descriptor: int) -> None:
+        raise OSError("the machine stopped")
+
+    # Stopped with the summary written but not yet onto the disk.
+    monkeypatch.setattr(os, "fsync", stopped)
+    with pytest.raises(OSError, match="stopped"):
+        train._finish(tmp_path, {"steps": 150})
+    monkeypatch.undo()
+    assert not (tmp_path / train.TRAINING).exists()
+    assert _resumable(tmp_path) == state
 
 
 def test_the_draws_a_state_keeps_draw_again_as_they_drew(tmp_path: Path) -> None:
