@@ -4,9 +4,10 @@ directories as `python -m greenhouse_sim.experiment run` writes them:
     python -m greenhouse_sim.evaluation report results/ loops/ --comparator 1
         --out report/
 
-`report` reads the matched experiment's directory and one for each
-reference, a directory labelled with `--reference` where its file does not
-say whose it is, on the benchmark the matched experiment's file names,
+`report` reads the matched experiment's directory, any later matched
+experiment's on the same conditions, and one for each reference, a
+directory labelled with `--reference` where its file does not say whose it
+is, on the benchmark the first directory's file names,
 packaged or given by `--benchmark`, or the one given when it names none,
 and writes `report.json` and `report.md` into `--out` (`evaluation.report`).
 It runs nothing, and exits 1, saying why, when the directories are
@@ -36,7 +37,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "results",
         type=Path,
         nargs="+",
-        help="the matched experiment's directory, and one for each reference",
+        help="the matched experiment's directory, any later matched one's, one for each reference",
     )
     report.add_argument(
         "--benchmark",
@@ -47,7 +48,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--comparator",
         type=int,
         required=True,
-        help="the matched experiment's policy the others are paired with, by its place from 0",
+        help="the matched policy the others are paired with, by its place from 0, numbered"
+        " through the matched experiments in the order given",
     )
     report.add_argument(
         "--reference",

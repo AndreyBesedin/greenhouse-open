@@ -6,10 +6,12 @@ reader and in JSON (`BenchmarkReport`), both the same bytes for the same
 directories and benchmark.
 
 - **Its directories:** the matched experiment's, whose policies are
-  compared, and one for each of the benchmark's references, run as an
-  experiment of its own since it departs from the benchmark in its
-  scenario or its budget. An experiment's file names its benchmark
-  (`benchmark`) and the reference it is run for (`reference`); for a file
+  compared, and any later matched experiment's on the same conditions,
+  such as a policy's run after the others', its policies numbered after
+  theirs in the order given; and one for each of the benchmark's
+  references, run as an experiment of its own since it departs from the
+  benchmark in its scenario or its budget. An experiment's file names its
+  benchmark (`benchmark`) and the reference it is run for (`reference`); for a file
   written before experiments named them, the caller labels each
   reference's directory and gives the benchmark. They are refused when
   their conditions differ, when their scores, or their files, name another
@@ -117,7 +119,7 @@ class BootstrapStated(_Model):
 
 class ExperimentReported(_Model):
     """An experiment the report reads: its id and its file's SHA-256, the
-    reference it is run for, none for the matched experiment, what its
+    reference it is run for, none for a matched experiment, what its
     policies are given, its episodes, the software that ran and scored
     them, and its decisions with their time on the runner's timer."""
 
@@ -134,7 +136,8 @@ class ExperimentReported(_Model):
 
 class PolicyReported(_Model):
     """A policy of an experiment: its label in the report (`P1` for the
-    matched experiment's policy 1, a reference's id for a reference's), its
+    matched policies' second, numbered through the matched experiments in
+    the order given; a reference's id for a reference's), its
     experiment and place in it, the reference it is, what it is given, its
     identity, its factory and settings' digest, and its seeds."""
 
@@ -382,7 +385,7 @@ class _Episode:
 @dataclass(frozen=True)
 class _Directory:
     """An experiment's directory read, and the benchmark's reference it is
-    run for: none for the matched experiment's."""
+    run for: none for a matched experiment's."""
 
     experiment: ExperimentFile
     sha256: str
@@ -453,13 +456,14 @@ def benchmark_report(
     definitions: Mapping[MeasureNamed, MeasureDefinition] | None = None,
 ) -> BenchmarkReport:
     """The report on `directories`, run on `benchmark`: see the module.
-    `comparator` is the matched experiment's policy the others are paired
-    against, by its place from 0; `references` labels a directory whose
+    `comparator` is the matched policy the others are paired against, by
+    its place from 0 among the matched experiments' policies, numbered in
+    the order the directories are given; `references` labels a directory whose
     file does not say it is a reference's, with the benchmark's reference
     id. The bootstrap is `comparisons.Bootstrap`'s unless given, and the
     measures' definitions the packaged ones. Refused, saying why, as the
     module says, and for a benchmark's file that is not one, for no matched
-    experiment or two, and for a comparator it has not."""
+    experiment, and for a comparator it has not."""
     if definitions is None:
         definitions = {definition.named: definition for definition in packaged_measures()}
     if refusals := benchmark.refusals(definitions):
@@ -469,13 +473,17 @@ def benchmark_report(
         raise ValueError(f"a reference is labelled on a directory not read: {stray[0]}")
     read = [_with_reference(benchmark, path, labelled) for path in directories]
     matched = [d for d in read if d.reference is None]
-    if len(matched) != 1:
-        raise ValueError(f"a report reads one matched experiment, not {len(matched)}")
+    if not matched:
+        raise ValueError("a report reads a matched experiment: every directory is a reference's")
     conditions = matched[0].experiment.conditions
     _check(benchmark, read, conditions)
-    if not 0 <= comparator < len(matched[0].experiment.policies):
-        raise ValueError(f"the matched experiment has no policy {comparator}")
-    policies = [policy for d in read for policy in _policies(d)]
+    policies: list[_Policy] = []
+    for d in read:
+        # A matched experiment's policies are numbered after the earlier ones'.
+        numbered = sum(policy.matched for policy in policies)
+        policies.extend(_policies(d, first=numbered if d.reference is None else 0))
+    if not 0 <= comparator < sum(policy.matched for policy in policies):
+        raise ValueError(f"the matched experiments have no policy {comparator}")
     labels = [policy.label for policy in policies]
     if repeated := sorted({label for label in labels if labels.count(label) > 1}):
         raise ValueError(f"two policies are labelled {repeated[0]!r}: a reference takes its id")
@@ -551,7 +559,8 @@ def _check(
     for d in read:
         if d.experiment.conditions != tuple(conditions):
             raise ValueError(
-                f"experiment {d.experiment_id!r}'s conditions are not the matched experiment's"
+                f"experiment {d.experiment_id!r}'s conditions are not the first matched"
+                " experiment's"
             )
         scenario = benchmark.scenario
         if d.reference is not None and d.reference.scenario is not None:
@@ -595,14 +604,15 @@ def _held_out(benchmark: Benchmark, conditions: Sequence[Condition]) -> bool:
     raise ValueError("the experiments run on the benchmark's tuning and held-out conditions both")
 
 
-def _policies(read: _Directory) -> Iterator[_Policy]:
-    """Each policy of an experiment, labelled `P1` for the matched
-    experiment's policy 1, and by its reference's id for a reference's, with
-    its place when the reference's experiment has more than one."""
+def _policies(read: _Directory, *, first: int = 0) -> Iterator[_Policy]:
+    """Each policy of an experiment, labelled `P1` for a matched
+    experiment's policy 1 when `first` is 0, its first policy `P<first>`,
+    and by its reference's id for a reference's, with its place when the
+    reference's experiment has more than one."""
     policies = read.experiment.policies
     for at, policy in enumerate(policies):
         mine = [episode for episode in read.episodes if episode.policy == at]
-        label = f"P{at}"
+        label = f"P{first + at}"
         if read.reference is not None:
             label = read.reference.reference_id + ("" if len(policies) == 1 else f"/{label}")
         made = mine[0].record.policy.made

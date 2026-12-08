@@ -227,7 +227,13 @@ def _digest(text: str) -> str:
 
 
 def _record(
-    experiment: Experiment, number: int, place: records.EpisodePlace, entry: Any, name: str
+    experiment: Experiment,
+    number: int,
+    place: records.EpisodePlace,
+    entry: Any,
+    name: str,
+    *,
+    software: records.Software,
 ) -> records.EpisodeRecord:
     condition = experiment.conditions[place.condition]
     made = records.PolicyEntry.model_validate(entry.model_dump())
@@ -257,14 +263,19 @@ def _record(
             budget=OBSERVATIONS_ONLY,
             compute_budget_s=None,
         ),
-        software=SOFTWARE,
+        software=software,
         trace=(),
         outcomes=(),
         digest=_digest(f"{experiment.experiment_id}/{number}"),
     )
 
 
-def _scores(record: records.EpisodeRecord, made: Made, on: BenchmarkNamed | None) -> EpisodeScores:
+def _scores(
+    record: records.EpisodeRecord,
+    made: Made,
+    on: BenchmarkNamed | None,
+    software: records.Software,
+) -> EpisodeScores:
     values = dict(made)
     priced = packaged_measure(PRICED, 1)
     assert isinstance(priced.source, FromMeasures)
@@ -285,7 +296,7 @@ def _scores(record: records.EpisodeRecord, made: Made, on: BenchmarkNamed | None
                 (key.partition("/"), value) for key, value in values.items()
             )
         ),
-        software=SOFTWARE,
+        software=software,
     )
 
 
@@ -299,10 +310,11 @@ def write_experiment(
     conditions: Sequence[dict[str, int]] = TUNING,
     on: BenchmarkNamed | None = BENCHMARK.named,
     later: dict[str, Any] | None = None,
+    software: records.Software = SOFTWARE,
 ) -> Path:
     """An experiment's directory as the runner writes it, of made-up
-    records and scores; `later`, the fields a later experiment's file
-    adds."""
+    records and scores, run and scored by `software`; `later`, the fields a
+    later experiment's file adds."""
     fields = {
         "experiment_id": out.name,
         "scenario_id": scenario_id,
@@ -319,11 +331,13 @@ def write_experiment(
     (out / "scores").mkdir()
     (out / "experiment.json").write_text(json.dumps({**fields, **(later or {})}))
     for number, (place, episode) in enumerate(experiment.episodes()):
-        record = _record(experiment, number, place, episode.policy, names[place.policy])
+        record = _record(
+            experiment, number, place, episode.policy, names[place.policy], software=software
+        )
         (out / "episodes" / f"{number}.json").write_text(record.model_dump_json())
         assert record.policy.made is not None
         made = values(place.policy, place.condition, record.policy.made.entry.seed)
-        scores = _scores(record, made, on)
+        scores = _scores(record, made, on, software)
         (out / "scores" / f"{number}.json").write_text(scores.model_dump_json())
     return out
 
@@ -647,12 +661,12 @@ OTHER: Final = BenchmarkNamed(name="climate-spring", version=1, digest="0" * 64)
     [
         ({}, {"on": None}, {}, "scores name different benchmarks"),
         ({"on": OTHER}, {"on": OTHER}, {}, "named on another benchmark"),
-        ({}, {"conditions": TUNING[:3]}, {}, "conditions are not the matched experiment's"),
+        ({}, {"conditions": TUNING[:3]}, {}, "conditions are not the first matched"),
         ({"conditions": [*TUNING[:3], HELD_OUT[0]]}, None, {}, "tuning and held-out conditions"),
         ({"conditions": [{"seed": 9}]}, None, {}, "a condition the benchmark does not state"),
         ({"scenario_id": "climate_box"}, None, {}, "runs 'climate_box', layout 'default'"),
-        ({}, {}, {"references": {}}, "one matched experiment, not 2"),
-        ({}, {}, {"comparator": 9}, "has no policy 9"),
+        ({}, {}, {"references": {}}, "runs 'benchmark_greenhouse_loops', layout 'default'"),
+        ({}, {}, {"comparator": 9}, "the matched experiments have no policy 9"),
     ],
 )
 def test_directories_that_disagree_are_refused(
@@ -725,6 +739,67 @@ def test_a_references_policies_are_each_labelled_by_their_place(tmp_path: Path) 
     assert [p.label for p in made.policies][-2:] == [f"{LOOPS}/P0", f"{LOOPS}/P1"]
 
 
+# The software of a matched experiment run after the first.
+LATER: Final = SOFTWARE.model_copy(update={"producer_version": "0.9.1"})
+
+
+def later_policy(policy: int, condition: int, seed: int | None) -> Made:
+    """A policy run later, at seeds 0 to 2: 4 MJ m⁻² less heat than the
+    conventional controller on each condition, its seeds averaged, its
+    seeds a unit apart; as long outside its bands as the thermostat."""
+    assert seed is not None
+    return _made(95.0 + 5.0 * condition + seed, 3.0, 5.0, (3.0, 5.0), 1005.0)
+
+
+def test_a_policy_run_later_is_compared_with_the_matched_ones(tmp_path: Path) -> None:
+    """A matched experiment run later, by other software, on the same
+    conditions: its policy numbered after the first's, paired with the
+    comparator by condition, its seeds averaged, ranked with the others,
+    and each experiment's software named."""
+    first = write_experiment(tmp_path / "portfolio", portfolio)
+    later = write_experiment(
+        tmp_path / "later", later_policy, names=("learned",), seeds=((0, 1, 2),), software=LATER
+    )
+    loops_dir = write_loops(tmp_path / "loops")
+    made = benchmark_report(
+        BENCHMARK, [first, later, loops_dir], comparator=1, references={loops_dir: LOOPS}
+    )
+
+    assert [p.label for p in made.policies] == ["P0", "P1", "P2", "P3", "P4", LOOPS]
+    learned = next(p for p in made.policies if p.label == "P4")
+    assert (learned.experiment_id, learned.policy, learned.seeds) == ("later", 0, (0, 1, 2))
+    heat = _measure(made, "heat-given")
+    assert [d.policy for d in heat.differences] == ["P0", "P2", "P3", "P4"]
+    paired = next(d for d in heat.differences if d.policy == "P4")
+    assert paired.by_condition == pytest.approx([-4.0] * len(TUNING))
+    (priced,) = made.priced
+    stated = {p.policy: at.rank for p in priced.policies for at in p.at if at.scale == 1.0}
+    assert stated == {"P0": 4, "P1": 3, "P2": 2, "P3": 5, "P4": 1, LOOPS: None}
+    ran = {e.experiment_id: e.ran_with for e in made.experiments}
+    assert ran == {"portfolio": (SOFTWARE,), "later": (LATER,), "loops": (SOFTWARE,)}
+    assert "| P4 |" in markdown(made)
+    # Paired with the comparator, a later experiment is too: on its own
+    # conditions, it is refused.
+    other = write_experiment(
+        tmp_path / "other",
+        later_policy,
+        names=("learned",),
+        seeds=((0, 1, 2),),
+        conditions=TUNING[:3],
+    )
+    with pytest.raises(ValueError, match="'other''s conditions are not the first matched"):
+        benchmark_report(BENCHMARK, [first, other], comparator=1)
+    # A comparator is a matched policy: of the first experiment or a later one.
+    assert benchmark_report(BENCHMARK, [first, later], comparator=4).comparator == "P4"
+
+
+def test_references_alone_are_refused(tmp_path: Path) -> None:
+    loops_dir = write_loops(tmp_path / "loops")
+
+    with pytest.raises(ValueError, match="every directory is a reference's"):
+        benchmark_report(BENCHMARK, [loops_dir], comparator=0, references={loops_dir: LOOPS})
+
+
 def test_a_record_and_scores_that_disagree_are_refused(tmp_path: Path) -> None:
     matched = write_experiment(tmp_path / "portfolio", portfolio)
     _spoil_scores(matched)
@@ -764,9 +839,10 @@ def test_the_command_writes_the_same_report_each_time(
     written = BenchmarkReport.model_validate_json((tmp_path / "first" / REPORT_JSON).read_text())
     assert written == _report(*directories)
     assert (tmp_path / "first" / REPORT_MARKDOWN).read_text() == markdown(written)
-    # Without its label, the reference's directory is a second matched one.
+    # Without its label, the reference's directory is read as a later
+    # matched one, and refused: it does not run the benchmark's house.
     assert main(["report", *given, "--out", str(tmp_path / "refused")]) == 1
-    assert "refused: a report reads one matched experiment, not 2" in capsys.readouterr().err
+    assert "runs 'benchmark_greenhouse_loops'" in capsys.readouterr().err
     # With no benchmark's file, the matched experiment's file names it, and
     # these name none.
     alone = [matched, reference, "--comparator", "1", *labelled]
