@@ -78,8 +78,12 @@ is, by the runner, through the policy port:
 - **What each training run writes:** a checkpoint of its network once
   every 100,000 decisions, after PPO's update on the rollout that reached
   them, and at its end; its learning curve, every episode's
-  return and what it counted (`monitor.csv`); and the settings' digest,
-  the libraries' versions and the time it took (`training.json`).
+  return and what it counted (`monitor.csv`); the settings' digest,
+  the libraries' versions and the time it took (`training.json`); and,
+  at every seventh rollout's start, when every episode under way has just
+  started, the state it would go on from if its machine stopped it
+  (`resume/`): the learner, its optimiser and its counters, and where each
+  of its draws stood.
 
 ## The pilot
 
@@ -145,14 +149,10 @@ nothing useful, is reported as it is.
 ## How it runs
 
 On one machine, the one that ran the pilot, from the repository's root,
-with the `learning` group. So that its 12 hours do not wait on review,
-the training runs from this statement's last commit on its branch, which
-the pull request merges unchanged, and which each run's `training.json`
-names. If the review changes `research/learning/` or `training.json`, the
-training is run again from the merge. Then:
-the three training runs at once, then the validation of their checkpoints
-(24 episodes at a time), the selection, and the held-out experiments'
-files:
+with the `learning` group, from a commit of `main` that each run's
+`training.json` names: the three training runs at once, then the
+validation of their checkpoints (24 episodes at a time), the selection,
+and the held-out experiments' files:
 
 ```sh
 L=research/benchmarks/climate_spring_learning_v1
@@ -161,6 +161,8 @@ for seed in 0 1 2; do
   python -m research.learning.train run $L/training.json --seed $seed --out OUT/seed$seed &
 done
 wait
+# A run its machine stopped, from the same commit, until it ends:
+# python -m research.learning.train run $L/training.json --seed $seed --out OUT/seed$seed --resume
 python -m research.learning.train validation $L/training.json OUT/seed0 OUT/seed1 OUT/seed2 --out OUT/validation.json
 python -m greenhouse_sim.experiment $A run OUT/validation.json --out OUT/validation --jobs 24
 python -m research.learning.train select $L/training.json OUT/validation --out $L
@@ -194,8 +196,15 @@ python -m research.benchmarks.air_bias compare OUT/report_*/report.json --out OU
 
 ## If something goes wrong
 
-- A training run the machine stops is run again from the start, and the
-  result says so.
+- A training run the machine stops goes on from the last state it kept
+  (`run --resume`), from the commit and with the libraries it started
+  with; `train.py` refuses others. The episodes started since that state
+  are played again from their start, as they were played, so its
+  checkpoints and learning curve are those of a training never stopped
+  ([`tests/test_learning.py`](../../../tests/test_learning.py) stops a
+  short one and checks it). A run stopped before it kept a state is run
+  again from the start. The result says so, and from which decisions each
+  run went on.
 - A run that fails in the code stops. It is not the result: the fault is
   fixed in a pull request, and a new statement is merged before training
   again.

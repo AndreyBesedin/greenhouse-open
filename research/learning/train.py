@@ -2,7 +2,7 @@
 and the networks it gives (the research priorities' next experiments,
 item 4), each as its training's file (`TrainingConfig`) says.
 
-    python -m research.learning.train run CONFIG --seed N --out OUT
+    python -m research.learning.train run CONFIG --seed N --out OUT [--resume]
     python -m research.learning.train validation CONFIG RUN... --out EXPERIMENT
     python -m research.learning.train select CONFIG RESULTS --out OUT
     python -m research.learning.train held-out CONFIG NETWORKS --out DIR
@@ -22,6 +22,20 @@ item 4), each as its training's file (`TrainingConfig`) says.
   Each checkpoint's network is checked to give the trained policy's own
   outputs, as stable-baselines3 gives them, on inputs drawn at random,
   before it is written.
+- **`run --resume`** goes on with a training its machine stopped, in `OUT`
+  as it was left, from the last state the training kept there
+  (`resume/`). A training keeps one at every rollout's start at which
+  every episode under way has just started, after its update: the learner
+  as stable-baselines3 saves it (its networks, its optimiser and its
+  counters), where each of the learner's draws, PPO's and each episode's
+  condition's, stood, the checkpoints written, the learning curve's length
+  and the time taken. It is refused unless the training's file, its seed,
+  the software and the libraries are those the training started with.
+  The episodes started since are played again from their start, as they
+  were played, so the checkpoints and the learning curve are those of the
+  training had it never stopped. A checkpoint written again is compared
+  with the one written before the stop, and `training.json` says whether
+  they were the same, and from which steps the training went on.
 - **`validation`** writes the experiment that runs every checkpoint of the
   runs `RUN...` on the file's validation conditions, through the runner,
   as an evaluation runs: `python -m greenhouse_sim.experiment run`.
@@ -42,12 +56,17 @@ trains runs without them (`research.learning.policy`).
 """
 
 import argparse
+import base64
 import hashlib
+import io
 import json
+import os
+import random
 import sys
 import time
 from collections import defaultdict
 from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
 from statistics import fmean
@@ -59,7 +78,7 @@ from greenhouse_protocol.experiment import Condition
 from greenhouse_sim.evaluation.experiment_directory import EXPERIMENT_FILE, SCORES
 from greenhouse_sim.experiment.paired import Experiment, ExperimentPolicy
 from greenhouse_sim.services.system import software
-from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, PositiveInt
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveFloat, PositiveInt
 
 from research.learning.features import INPUT_BOUND, INPUTS, OUTPUTS
 from research.learning.policy import Network, Networks, networks_json, read_networks
@@ -74,6 +93,12 @@ MONITOR: Final = "monitor.csv"
 TRAINING: Final = "training.json"
 NETWORKS: Final = "networks.json"
 SELECTION: Final = "selection.json"
+RESUME: Final = "resume"
+STATE: Final = "state.json"
+STATE_VERSION: Final = 1
+# What an episode's reset is given, to draw its condition as the stopped
+# training drew it.
+DRAWS: Final = "draws"
 # The libraries a training run names.
 LIBRARIES: Final = ("stable-baselines3", "gymnasium", "torch", "numpy")
 # A checkpoint's network agrees with the trained policy's outputs to within
@@ -180,6 +205,12 @@ def _environment(config_path: Path) -> Any:
             self, *, seed: int | None = None, options: dict[str, Any] | None = None
         ) -> tuple[Any, dict[str, Any]]:
             super().reset(seed=seed)
+            if options and DRAWS in options:
+                # A training going on from a state: its draws as they stood
+                # when this episode drew its condition before the stop.
+                self.np_random.bit_generator.state = options[DRAWS]
+            # Where the draws stand before this episode's, kept with a state.
+            self.draws = self.np_random.bit_generator.state
             first, last = self.config.training_seeds
             condition = int(self.np_random.integers(first, last + 1))
             self._counted = defaultdict(float)
@@ -238,11 +269,121 @@ def _checked(model: Any, layers: list[tuple[list[list[float]], list[float]]], se
             raise ValueError(f"the exported network gives {ours}, the trained policy {given}")
 
 
-def train(config_path: Path, seed: int, out: Path, *, said: Callable[[str], None] = print) -> Path:
-    """Trains the policy of training seed `seed` into `out`: see the module."""
+class _State(BaseModel):
+    """The state a training goes on from: see the module. `draws` holds,
+    for each environment, where its draws stood before its episode under
+    way drew its condition; the learner's, PPO's and Python's draws are the
+    processes' own."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    state_version: Literal[1]
+    config_sha256: str
+    seed: int
+    software: dict[str, JsonValue]
+    libraries: dict[str, str]
+    steps: int
+    learner: str
+    learner_sha256: str
+    draws: tuple[dict[str, JsonValue], ...]
+    torch_draws: str
+    numpy_draws: JsonValue
+    python_draws: JsonValue
+    next_checkpoint: int
+    checkpoints: tuple[dict[str, JsonValue], ...]
+    monitor_bytes: int
+    wall_s: float
+    learner_cpu_s: float
+    resumed: tuple[dict[str, JsonValue], ...]
+
+
+def _written(path: Path, data: bytes) -> None:
+    """Writes `data` at `path` whole or not at all, and onto the disk
+    before it returns: a machine stopped finds the file as it was before or
+    as it is after."""
+    partial = path.with_name(path.name + ".partial")
+    with partial.open("wb") as file:
+        file.write(data)
+        file.flush()
+        os.fsync(file.fileno())
+    os.replace(partial, path)
+    directory = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
+def _numpy_draws() -> JsonValue:
+    """Where NumPy's own draws stand, which PPO's batches draw from."""
+    name, keys, position, has_gauss, gauss = np.random.get_state()
+    return [name, keys.tolist(), position, has_gauss, gauss]
+
+
+def _set_numpy_draws(state: Any) -> None:
+    name, keys, position, has_gauss, gauss = state
+    np.random.set_state((name, np.asarray(keys, dtype=np.uint32), position, has_gauss, gauss))
+
+
+def _python_draws() -> JsonValue:
+    version_, keys, gauss = random.getstate()
+    return [version_, list(keys), gauss]
+
+
+def _set_python_draws(state: Any) -> None:
+    version_, keys, gauss = state
+    random.setstate((version_, tuple(keys), gauss))
+
+
+def _resumable(
+    out: Path,
+    config_sha256: str,
+    seed: int,
+    ran: dict[str, JsonValue],
+    libraries: dict[str, str],
+) -> _State:
+    """The state the training in `out` goes on from, refused for a training
+    finished, one that kept none, or one started with another file, seed,
+    software or libraries, or whose learner or learning curve is not as
+    its state counts them."""
+    if (out / TRAINING).exists():
+        raise ValueError(f"{out} holds a finished training")
+    path = out / RESUME / STATE
+    if not path.exists():
+        raise ValueError(f"{out} kept no state to go on from: the training is run from its start")
+    state = _State.model_validate_json(path.read_bytes())
+    if state.config_sha256 != config_sha256:
+        raise ValueError(f"{out} was trained from another training file")
+    if state.seed != seed:
+        raise ValueError(f"{out} is training seed {state.seed}'s, not {seed}'s")
+    if state.software != ran or state.libraries != libraries:
+        raise ValueError(
+            f"{out} was trained with {state.software} and {state.libraries},"
+            f" not {ran} and {libraries}: it goes on only with what it started with"
+        )
+    learner = out / RESUME / state.learner
+    if not learner.exists() or _sha256(learner) != state.learner_sha256:
+        raise ValueError(f"{learner} is not the learner its state kept")
+    monitor = out / MONITOR
+    if not monitor.exists() or monitor.stat().st_size < state.monitor_bytes:
+        raise ValueError(f"{monitor} lost episodes its state counts")
+    return state
+
+
+def train(
+    config_path: Path,
+    seed: int,
+    out: Path,
+    *,
+    resume: bool = False,
+    said: Callable[[str], None] = print,
+) -> Path:
+    """Trains the policy of training seed `seed` into `out`, or goes on
+    with its training there from the state it kept: see the module."""
     import torch
     from stable_baselines3 import PPO
     from stable_baselines3.common.callbacks import BaseCallback
+    from stable_baselines3.common.monitor import ResultsWriter
     from stable_baselines3.common.vec_env import SubprocVecEnv, VecMonitor
 
     config = read_config(config_path)
@@ -250,58 +391,153 @@ def train(config_path: Path, seed: int, out: Path, *, said: Callable[[str], None
         raise ValueError(
             f"seed {seed} is not one of the file's training seeds {config.policy_seeds}"
         )
-    if out.exists() and any(out.iterdir()):
-        raise ValueError(f"{out} holds files already: a training is written where none are")
-    (out / CHECKPOINTS).mkdir(parents=True)
+    config_sha256 = _sha256(config_path)
+    ran: dict[str, JsonValue] = software().model_dump(mode="json")
+    libraries = {name: version(name) for name in LIBRARIES}
+    counted = tuple(_counted_keys(config))
+    state: _State | None = None
+    if resume:
+        state = _resumable(out, config_sha256, seed, ran, libraries)
+    else:
+        if out.exists() and any(out.iterdir()):
+            raise ValueError(f"{out} holds files already: a training is written where none are")
+        (out / CHECKPOINTS).mkdir(parents=True)
+        (out / RESUME).mkdir()
     torch.set_num_threads(1)
     environment = _environment(config_path.absolute())
     ppo = config.ppo
     venv = VecMonitor(
         SubprocVecEnv([environment for _ in range(ppo.n_envs)], start_method="spawn"),
-        filename=str(out / MONITOR),
-        info_keywords=tuple(_counted_keys(config)),
+        filename=None if state is not None else str(out / MONITOR),
+        info_keywords=counted,
     )
-    model = PPO(
-        "MlpPolicy",
-        venv,
-        n_steps=ppo.n_steps,
-        batch_size=ppo.batch_size,
-        n_epochs=ppo.n_epochs,
-        learning_rate=ppo.learning_rate,
-        gamma=ppo.gamma,
-        gae_lambda=ppo.gae_lambda,
-        clip_range=ppo.clip_range,
-        ent_coef=ppo.ent_coef,
-        vf_coef=ppo.vf_coef,
-        max_grad_norm=ppo.max_grad_norm,
-        policy_kwargs={
-            "net_arch": {"pi": list(ppo.hidden), "vf": list(ppo.hidden)},
-            "activation_fn": torch.nn.Tanh,
-            "log_std_init": ppo.log_std_init,
-        },
-        seed=seed,
-        device="cpu",
-        verbose=0,
-    )
-    checkpoints: list[dict[str, object]] = []
+    # The learner, typed loosely, as where stable-baselines3 is not installed.
+    model: Any
+    if state is None:
+        model = PPO(
+            "MlpPolicy",
+            venv,
+            n_steps=ppo.n_steps,
+            batch_size=ppo.batch_size,
+            n_epochs=ppo.n_epochs,
+            learning_rate=ppo.learning_rate,
+            gamma=ppo.gamma,
+            gae_lambda=ppo.gae_lambda,
+            clip_range=ppo.clip_range,
+            ent_coef=ppo.ent_coef,
+            vf_coef=ppo.vf_coef,
+            max_grad_norm=ppo.max_grad_norm,
+            policy_kwargs={
+                "net_arch": {"pi": list(ppo.hidden), "vf": list(ppo.hidden)},
+                "activation_fn": torch.nn.Tanh,
+                "log_std_init": ppo.log_std_init,
+            },
+            seed=seed,
+            device="cpu",
+            verbose=0,
+        )
+        checkpoints: list[dict[str, JsonValue]] = []
+        resumed: list[dict[str, JsonValue]] = []
+        next_checkpoint, kept = config.checkpoint_every, 0
+        wall_before, cpu_before = 0.0, 0.0
+    else:
+        # The learning curve as it stood at the state, then appended to,
+        # its times going on from the time the training had taken.
+        os.truncate(out / MONITOR, state.monitor_bytes)
+        venv.results_writer = ResultsWriter(
+            str(out / MONITOR), extra_keys=counted, override_existing=False
+        )
+        venv.t_start = time.time() - state.wall_s
+        # Its last readings kept (not reset), to be compared with the
+        # episodes' under way, started again.
+        model = PPO.load(out / RESUME / state.learner, env=venv, device="cpu", force_reset=False)
+        venv.set_options([{DRAWS: draws} for draws in state.draws])
+        first: Any = venv.reset()
+        if not np.array_equal(first, model._last_obs):
+            raise ValueError("the episodes under way do not start again as they started")
+        model._last_obs = first
+        torch.set_rng_state(
+            torch.frombuffer(bytearray(base64.b64decode(state.torch_draws)), dtype=torch.uint8)
+        )
+        _set_numpy_draws(state.numpy_draws)
+        _set_python_draws(state.python_draws)
+        checkpoints = [dict(checkpoint) for checkpoint in state.checkpoints]
+        resumed = [
+            *state.resumed,
+            {"steps": state.steps, "at": datetime.now(UTC).isoformat(timespec="seconds")},
+        ]
+        next_checkpoint, kept = state.next_checkpoint, state.steps
+        wall_before, cpu_before = state.wall_s, state.learner_cpu_s
+        said(f"seed {seed}: going on from {state.steps} steps")
+    started, cpu = time.time(), time.process_time()
+
+    def taken() -> tuple[float, float]:
+        return wall_before + time.time() - started, cpu_before + time.process_time() - cpu
 
     def save(steps: int) -> None:
         layers = network_of(model)
         _checked(model, layers, seed)
         path = out / CHECKPOINTS / f"steps_{steps}.json"
-        path.write_text(networks_json({str(seed): layers}))
-        checkpoints.append({"steps": steps, "file": path.name, "sha256": _sha256(path)})
+        written = networks_json({str(seed): layers}).encode()
+        checkpoint: dict[str, JsonValue] = {
+            "steps": steps,
+            "file": path.name,
+            "sha256": hashlib.sha256(written).hexdigest(),
+        }
+        if path.exists():
+            # Written before a stop, by the steps played again since.
+            same = _sha256(path) == checkpoint["sha256"]
+            checkpoint["before_the_stop"] = "same" if same else "different"
+        _written(path, written)
+        checkpoints.append(checkpoint)
         said(f"seed {seed}: checkpoint at {steps} steps")
 
+    def keep(steps: int, next_checkpoint: int) -> None:
+        learner = io.BytesIO()
+        model.save(learner)
+        name = f"steps_{steps}.zip"
+        _written(out / RESUME / name, learner.getvalue())
+        writer = venv.results_writer
+        assert writer is not None
+        writer.file_handler.flush()
+        os.fsync(writer.file_handler.fileno())
+        wall_s, learner_cpu_s = taken()
+        kept_state = _State(
+            state_version=STATE_VERSION,
+            config_sha256=config_sha256,
+            seed=seed,
+            software=ran,
+            libraries=libraries,
+            steps=steps,
+            learner=name,
+            learner_sha256=hashlib.sha256(learner.getvalue()).hexdigest(),
+            draws=tuple(venv.get_attr("draws")),
+            torch_draws=base64.b64encode(torch.get_rng_state().numpy().tobytes()).decode(),
+            numpy_draws=_numpy_draws(),
+            python_draws=_python_draws(),
+            next_checkpoint=next_checkpoint,
+            checkpoints=tuple(checkpoints),
+            monitor_bytes=(out / MONITOR).stat().st_size,
+            wall_s=wall_s,
+            learner_cpu_s=learner_cpu_s,
+            resumed=tuple(resumed),
+        )
+        _written(out / RESUME / STATE, kept_state.model_dump_json(indent=1).encode())
+        for earlier in (out / RESUME).glob("steps_*.zip"):
+            if earlier.name != name:
+                earlier.unlink()
+
     class Checkpoints(BaseCallback):  # type: ignore[misc,unused-ignore]
-        """A checkpoint as a rollout starts, once `checkpoint_every` more
-        decisions have been taken: after PPO's update on the rollout before,
+        """As a rollout starts: a checkpoint, once `checkpoint_every` more
+        decisions have been taken, after PPO's update on the rollout before,
         so that a checkpoint's network has learned from every decision its
-        steps count."""
+        steps count; then the state, when every episode under way has just
+        started."""
 
         def __init__(self) -> None:
             super().__init__()
-            self.next = config.checkpoint_every
+            self.next = next_checkpoint
+            self.kept = kept
 
         def _on_rollout_start(self) -> None:
             steps = int(self.model.num_timesteps)
@@ -309,24 +545,32 @@ def train(config_path: Path, seed: int, out: Path, *, said: Callable[[str], None
                 save(steps)
                 while self.next <= steps:
                     self.next += config.checkpoint_every
+            if steps > self.kept and all(model._last_episode_starts):
+                keep(steps, self.next)
+                self.kept = steps
 
         def _on_step(self) -> bool:
             return True
 
-    started, cpu = time.time(), time.process_time()
-    model.learn(total_timesteps=config.total_steps, callback=Checkpoints())
+    model.learn(
+        total_timesteps=config.total_steps - model.num_timesteps,
+        callback=Checkpoints(),
+        reset_num_timesteps=state is None,
+    )
     # The last: after the last rollout's update, which no rollout follows.
     save(model.num_timesteps)
     venv.close()
+    wall_s, learner_cpu_s = taken()
     summary = {
         "config": str(config_path),
-        "config_sha256": _sha256(config_path),
+        "config_sha256": config_sha256,
         "seed": seed,
         "steps": model.num_timesteps,
-        "wall_s": round(time.time() - started, 1),
-        "learner_cpu_s": round(time.process_time() - cpu, 1),
-        "software": software().model_dump(mode="json"),
-        "libraries": {name: version(name) for name in LIBRARIES},
+        "wall_s": round(wall_s, 1),
+        "learner_cpu_s": round(learner_cpu_s, 1),
+        "software": ran,
+        "libraries": libraries,
+        "resumed": resumed,
         "checkpoints": checkpoints,
     }
     (out / TRAINING).write_text(json.dumps(summary, indent=1) + "\n")
@@ -504,6 +748,9 @@ def main(argv: Sequence[str] | None = None, *, said: Callable[[str], None] = pri
     run.add_argument("config", type=Path)
     run.add_argument("--seed", type=int, required=True)
     run.add_argument("--out", type=Path, required=True)
+    run.add_argument(
+        "--resume", action="store_true", help="go on from the state a stopped training kept in OUT"
+    )
     validation = commands.add_parser("validation", help="write the checkpoints' validation")
     validation.add_argument("config", type=Path)
     validation.add_argument("runs", type=Path, nargs="+")
@@ -519,7 +766,7 @@ def main(argv: Sequence[str] | None = None, *, said: Callable[[str], None] = pri
     args = parser.parse_args(argv)
     config = read_config(args.config)
     if args.command == "run":
-        said(str(train(args.config, args.seed, args.out, said=said)))
+        said(str(train(args.config, args.seed, args.out, resume=args.resume, said=said)))
     elif args.command == "validation":
         experiment = validation_experiment(config, args.runs)
         args.out.write_text(experiment.model_dump_json(indent=1, exclude_defaults=True) + "\n")
