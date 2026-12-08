@@ -5,12 +5,16 @@ episodes reading what the policy reads, through the same runner; its reward
 weighing what the benchmark's priced score weighs; and the experiments its
 training writes for validation and for the held-out run.
 
-The training itself, which needs the `learning` dependency group, is run
-by hand (`research.learning.train`)."""
+The training itself needs the `learning` dependency group: it is run by
+hand (`research.learning.train`), and a short one stopped and gone on with
+where the group is installed (marked slow); without it, the state a
+stopped training goes on from, refused unless left as it was kept."""
 
 import dataclasses
 import hashlib
 import json
+import os
+import shutil
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Final
@@ -334,3 +338,185 @@ def test_the_held_out_experiments_are_the_sensor_offset_ones_with_the_learned_po
     with pytest.raises(ValueError, match="training seeds"):
         _written(path, {"0": _constant((0.0, -1.0))})
         train.held_out_experiments(config, path)
+
+
+# -- a training stopped, going on --------------------------------------------------
+
+RAN: Final[dict[str, JsonValue]] = {"producer": "greenhouse-sim", "commit": "0" * 40}
+LIBRARIES: Final = {"torch": "2.11.0"}
+LEARNER: Final = b"the learner, as stable-baselines3 saves it"
+CURVE: Final = "#{}\nr,l,t\n-1.0,5,0.1\n"
+# What the learning curve gained after the state was kept, played again.
+AFTER: Final = "-2.0,5,0.2\n"
+
+
+def _stopped(out: Path, draws: tuple[dict[str, JsonValue], ...] = ()) -> train._State:
+    """A training stopped after keeping its state at 10 steps."""
+    (out / train.RESUME).mkdir(parents=True)
+    (out / train.RESUME / "steps_10.zip").write_bytes(LEARNER)
+    (out / train.MONITOR).write_text(CURVE + AFTER)
+    state = train._State(
+        state_version=train.STATE_VERSION,
+        config_sha256="c" * 64,
+        seed=0,
+        software=RAN,
+        libraries=LIBRARIES,
+        steps=10,
+        learner="steps_10.zip",
+        learner_sha256=hashlib.sha256(LEARNER).hexdigest(),
+        draws=draws,
+        torch_draws="",
+        numpy_draws=train._numpy_draws(),
+        python_draws=train._python_draws(),
+        next_checkpoint=20,
+        checkpoints=(),
+        monitor_bytes=len(CURVE),
+        wall_s=1.0,
+        learner_cpu_s=1.0,
+        resumed=(),
+    )
+    train._written(out / train.RESUME / train.STATE, state.model_dump_json().encode())
+    return state
+
+
+def _resumable(out: Path) -> train._State:
+    return train._resumable(out, "c" * 64, 0, RAN, LIBRARIES)
+
+
+def test_a_stopped_training_goes_on_from_the_state_it_kept_whole(tmp_path: Path) -> None:
+    state = _stopped(tmp_path)
+    assert _resumable(tmp_path) == state
+    assert not list(tmp_path.rglob("*.partial"))
+
+
+@pytest.mark.parametrize(
+    ("change", "refused"),
+    [
+        (lambda out: (out / train.TRAINING).write_text("{}"), "finished"),
+        (lambda out: (out / train.RESUME / train.STATE).unlink(), "no state"),
+        (
+            lambda out: (out / train.RESUME / "steps_10.zip").write_bytes(b"other"),
+            "not the learner",
+        ),
+        (lambda out: (out / train.MONITOR).write_text(CURVE[:-3]), "lost episodes"),
+    ],
+)
+def test_a_stopped_training_is_refused_unless_left_as_its_state_counts(
+    tmp_path: Path, change: object, refused: str
+) -> None:
+    _stopped(tmp_path)
+    assert callable(change)
+    change(tmp_path)
+    with pytest.raises(ValueError, match=refused):
+        _resumable(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("given", "refused"),
+    [
+        ({"config_sha256": "d" * 64}, "another training file"),
+        ({"seed": 1}, "training seed 0's"),
+        ({"ran": RAN | {"commit": "1" * 40}}, "goes on only with what it started with"),
+        ({"libraries": {"torch": "2.12.0"}}, "goes on only with what it started with"),
+    ],
+)
+def test_a_stopped_training_goes_on_only_as_it_started(
+    tmp_path: Path, given: dict[str, object], refused: str
+) -> None:
+    _stopped(tmp_path)
+    arguments: dict[str, object] = {
+        "config_sha256": "c" * 64,
+        "seed": 0,
+        "ran": RAN,
+        "libraries": LIBRARIES,
+    } | given
+    with pytest.raises(ValueError, match=refused):
+        train._resumable(tmp_path, **arguments)  # type: ignore[arg-type]
+
+
+def test_a_training_stopped_writing_its_summary_goes_on_from_its_state(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state = _stopped(tmp_path)
+
+    def stopped(descriptor: int) -> None:
+        raise OSError("the machine stopped")
+
+    # Stopped with the summary written but not yet onto the disk.
+    monkeypatch.setattr(os, "fsync", stopped)
+    with pytest.raises(OSError, match="stopped"):
+        train._finish(tmp_path, {"steps": 150})
+    monkeypatch.undo()
+    assert not (tmp_path / train.TRAINING).exists()
+    assert _resumable(tmp_path) == state
+
+
+def test_the_draws_a_state_keeps_draw_again_as_they_drew(tmp_path: Path) -> None:
+    # An episode's condition is drawn by gymnasium's generator, PPO's
+    # batches by NumPy's own, as stable-baselines3 seeds them.
+    episode = np.random.Generator(np.random.PCG64(np.random.SeedSequence(3)))
+    episode.integers(1001, 1201, 5)
+    np.random.seed(5)
+    np.random.random(3)
+    state = _stopped(tmp_path, draws=(dict(episode.bit_generator.state),))
+    expected = (episode.integers(1001, 1201, 10).tolist(), np.random.random(4).tolist())
+    np.random.seed(6)
+    kept = _resumable(tmp_path)
+    again = np.random.Generator(np.random.PCG64())
+    again.bit_generator.state = kept.draws[0]
+    train._set_numpy_draws(kept.numpy_draws)
+    assert (again.integers(1001, 1201, 10).tolist(), np.random.random(4).tolist()) == expected
+    assert state.python_draws == kept.python_draws
+
+
+@pytest.mark.slow
+def test_a_training_stopped_goes_on_as_if_it_had_never_stopped(
+    config: train.TrainingConfig, tmp_path: Path
+) -> None:
+    """Needs the `learning` dependency group: a short training, two
+    episodes at once of 25 decisions each, five to a rollout, its state
+    kept every fifth rollout; stopped after its last state, before its end,
+    and gone on with."""
+    pytest.importorskip("stable_baselines3")
+    short = tmp_path / "short.json"
+    short.write_text(
+        config.read_experiment().model_copy(update={"end_s": SHORT_S}).model_dump_json()
+    )
+    path = tmp_path / "training.json"
+    path.write_text(
+        config.model_copy(
+            update={
+                "experiment": str(short),
+                "authorisation": str(AUTHORISATION),
+                "total_steps": 150,
+                "checkpoint_every": 30,
+                "ppo": config.ppo.model_copy(
+                    update={"n_envs": 2, "n_steps": 5, "batch_size": 10, "n_epochs": 2}
+                ),
+            }
+        ).model_dump_json()
+    )
+    whole, stopped = tmp_path / "whole", tmp_path / "stopped"
+    train.train(path, 0, whole, said=lambda _: None)
+    shutil.copytree(whole, stopped)
+    (stopped / train.TRAINING).unlink()
+    train.train(path, 0, stopped, resume=True, said=lambda _: None)
+    never, again = (json.loads((out / train.TRAINING).read_text()) for out in (whole, stopped))
+    assert never["resumed"] == [] and [r["steps"] for r in again["resumed"]] == [100]
+    assert [(c["steps"], c["sha256"]) for c in again["checkpoints"]] == [
+        (c["steps"], c["sha256"]) for c in never["checkpoints"]
+    ]
+    # The checkpoints after the state, written before the stop and again.
+    assert [c.get("before_the_stop") for c in again["checkpoints"]] == [
+        None,
+        None,
+        None,
+        "same",
+        "same",
+    ]
+
+    def curve(out: Path) -> list[list[str]]:
+        rows = (out / train.MONITOR).read_text().splitlines()[2:]
+        return [[v for at, v in enumerate(row.split(",")) if at != 2] for row in rows]
+
+    assert len(curve(whole)) == 6 and curve(stopped) == curve(whole)
