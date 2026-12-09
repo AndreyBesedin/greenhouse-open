@@ -267,3 +267,100 @@ experiment beside the sensor-offset experiment's records of the matched
 policies, the learned policy labelled P5; the report read one matched
 experiment until #813, which the held-out run's commit holds. The held-out
 run follows, from this pull request's merge commit, as stated above.
+
+## The held-out run
+
+Written after the run; everything above is as merged before it, at
+cc8cc214, which ran it.
+
+It ran as stated, from that commit, on the machine that trained, the
+three offsets one after another, 10 episodes at a time, in 37 minutes
+from its start to its last episode; the reports and the comparison took
+39 s more, and the whole 5.3 hours of processor time. What it wrote is
+406 MB, none of it stored but the files below. Its reports are
+[`held_out/report_minus_0_5/report.md`](held_out/report_minus_0_5/report.md),
+[`held_out/report_0/report.md`](held_out/report_0/report.md) and
+[`held_out/report_plus_0_5/report.md`](held_out/report_plus_0_5/report.md),
+and its comparison
+[`held_out/comparison/comparison.md`](held_out/comparison/comparison.md),
+as written. The learned policy is P5 in each.
+
+Nothing went wrong: no episode was stopped or failed, so each of the 90
+ran once. No decision was skipped, and every action given was carried
+out; the slowest decision took 1.2 ms of the benchmark's 10 s. Each
+report's rows for the matched policies P0 to P4 are the sensor-offset
+experiment's, line for line, but for their ranks, each one lower beside
+P5, and the trade-off's front, which P5 joins and P4 leaves at every
+offset, as P3 does at +0.5 K.
+
+**At no offset,** the learned policy has the lowest priced score,
+0.92 EUR m⁻², against the conventional controller's (P3) 1.23: lower by
+0.31 (0.23 to 0.39), and lower on every condition, by 0.13 to 0.53. The
+grower's proxy (P4) has 1.20 and the thermostat (P2) 1.40. Its three
+networks' scores on a condition have a standard deviation of 0.02 to
+0.05.
+
+- **Heat:** 34.3 MJ m⁻², less than P3's 39.0 by 4.7 (3.6 to 5.7), and
+  than P4's 35.5; more than P2's 32.3.
+- **The bands:** its air was outside the day band 2.0 K·h and the night
+  band 0.08 K·h, against P3's 7.5 and 1.07: lower by 5.4 (3.9 to 7.0) and
+  by 0.98 (0.67 to 1.39). Outside either band, 3.1 hours in all,
+  against P4's 13.7, P3's 16.1 and P2's 24.7.
+- **Feasibility:** it met the night's tolerance in all 30 episodes and
+  the day's in 27. On condition 8 (seed 209), each network's air was 8.8
+  to 9.2 K·h outside the day band, P3's 18.5 and P4's 14.8. P3 met the
+  day's tolerance on 6 conditions of ten, P4 on none. Its air was never
+  above the humidity limit.
+
+**The ranking.** P5 has the lowest priced score at each offset, at half,
+at stated and at twice the penalty prices. Its difference from P3 is
+−0.53 (−0.66 to −0.39) at −0.5 K and −0.22 (−0.25 to −0.19) at +0.5 K,
+and is below zero on every condition at each offset.
+
+**The offsets,** P5 against itself at no offset:
+
+| Measure | At no offset | At −0.5 K | At +0.5 K |
+| --- | --- | --- | --- |
+| Priced score (EUR m⁻²) | 0.924 | +0.031 (0.024 to 0.036) | −0.017 (−0.030 to −0.001) |
+| Heat (MJ m⁻²) | 34.31 | +1.47 (1.43 to 1.52) | −1.42 (−1.49 to −1.35) |
+| Day band (K·h) | 2.04 | −0.15 (−0.29 to −0.06) | +0.39 (0.22 to 0.62) |
+| Night band (K·h) | 0.082 | −0.03 (−0.10 to 0.004) | +0.22 (0.02 to 0.48) |
+
+Its heat moved as every heating policy's did, less when its sensors read
+high and more when they read low, by 1.4 to 1.5 MJ m⁻², 4.1 % to 4.3 % of
+its heat at no offset: as much as P1's, and less than P2's, P3's and
+P4's, by 2.0 to 2.2 MJ m⁻², 5.6 % to 6.6 % of theirs. Its air moved as
+P2's and P4's did, and not as P3's: longer outside its bands when its
+sensors read high, and shorter, or as short, when they read low. Its
+priced score moved by 0.03 at most, P3's by 0.25 at −0.5 K and 0.11 at
++0.5 K. At +0.5 K it met the day's tolerance in 25 episodes: condition
+8's three and two of condition 7's were 6.7 to 10.5 K·h outside the day
+band.
+
+## What the result shows, and what it does not
+
+How a small policy learned in this simulator, from the sensors alone,
+compared with five rule-based policies in its benchmark greenhouse, on
+ten conditions of its spring weather, with the house's air temperature
+sensors at their nominal biases and half a kelvin either way; not how it
+would in a greenhouse, on other weather or with other errors in its
+readings.
+
+- **It was trained for the score it is ranked by:** its reward is the
+  priced score as its sensors read it, in this house and weather, at this
+  benchmark's prices. The rule-based policies' settings were fixed before
+  their tuning runs and fitted to no score. Its lead is on that score,
+  whose penalty prices are a convention; it holds at half and at twice
+  them, and against P3 at no offset it is lower on heat and on each band
+  at once.
+- **Held out:** its training saw none of these conditions and no offset;
+  it trained with climate-spring v1's sensors, those of no offset here.
+  Half a kelvin either way moved its score by 0.03 at most.
+- **Three networks** from one training setting: their scores' standard
+  deviation on a condition, 0.05 at most, says how much this training
+  varies with its seed, not how another setting would do.
+- **How it heats and vents,** and so why its air leaves the bands less, is
+  not measured here: the reports give what each policy gave and what its
+  air did, not how it decided.
+- **The crop model's harvest** is reported in each report, and never
+  compared.
