@@ -1,0 +1,66 @@
+{
+ "experiment_id": "learning_held_out_minus_0_5",
+ "scenario_id": "benchmark_greenhouse",
+ "layout": "air_bias_minus_0_5",
+ "principal": {
+  "kind": "policy",
+  "id": "climate_policy"
+ },
+ "end_s": 604800.0,
+ "conditions": [
+  {
+   "seed": 201
+  },
+  {
+   "seed": 202
+  },
+  {
+   "seed": 203
+  },
+  {
+   "seed": 204
+  },
+  {
+   "seed": 205
+  },
+  {
+   "seed": 206
+  },
+  {
+   "seed": 207
+  },
+  {
+   "seed": 208
+  },
+  {
+   "seed": 209
+  },
+  {
+   "seed": 210
+  }
+ ],
+ "policies": [
+  {
+   "factory": "research.learning.policy:LearnedPolicy",
+   "settings": {
+    "networks": "research/benchmarks/climate_spring_learning_v1/networks.json",
+    "networks_sha256": "6465044ff6768d6e7458cdd213e51ba3c44570065b9a046a0a936976430fb4b5",
+    "decide_every_s": 300.0
+   },
+   "files": [
+    "networks"
+   ],
+   "seeds": [
+    0,
+    1,
+    2
+   ]
+  }
+ ],
+ "compute_budget_s": 10.0,
+ "benchmark": {
+  "name": "climate-spring-air-bias-minus-0-5",
+  "version": 1,
+  "digest": "b1d7cdc7f1e63933d38a5aefaa2800937cf9e076e90aec7fd65c555f64bf08fa"
+ }
+}

@@ -340,6 +340,32 @@ def test_the_held_out_experiments_are_the_sensor_offset_ones_with_the_learned_po
         train.held_out_experiments(config, path)
 
 
+def test_the_networks_held_out_are_those_the_selection_picked(
+    config: train.TrainingConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The committed networks are the checkpoints `selection.json` picks, one
+    for each training seed, each as its checkpoint's file held it; and the
+    committed held-out experiments are what `held-out` writes from them, by
+    their path from the root, as the statement's command gives it."""
+    monkeypatch.chdir(ROOT)
+    stated = CONFIG.parent.relative_to(ROOT)
+    networks = stated / "networks.json"
+    held = learned.read_networks(networks, hashlib.sha256(networks.read_bytes()).hexdigest())
+    selection = json.loads((stated / train.SELECTION).read_text())
+    picked = {row["seed"]: row for row in selection["checkpoints"] if row.get("picked")}
+    assert sorted(picked) == list(config.policy_seeds)
+    for seed, row in picked.items():
+        layers = [
+            ([list(values) for values in layer.weight], list(layer.bias))
+            for layer in held.networks[str(seed)]
+        ]
+        checkpoint = learned.networks_json({str(seed): layers}).encode()
+        assert hashlib.sha256(checkpoint).hexdigest() == row["networks_sha256"]
+    for name, experiment in train.held_out_experiments(config, networks).items():
+        written = experiment.model_dump_json(indent=1, exclude_defaults=True) + "\n"
+        assert (stated / "held_out" / name).read_text() == written
+
+
 # -- a training stopped, going on --------------------------------------------------
 
 RAN: Final[dict[str, JsonValue]] = {"producer": "greenhouse-sim", "commit": "0" * 40}
