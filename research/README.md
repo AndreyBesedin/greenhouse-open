@@ -56,6 +56,8 @@ call for that is not part of the packages: nothing in `greenhouse_sim`,
   benchmark's own runs through the runner, given only the matched
   policies' inputs ([`learning/`](learning/__init__.py)), its networks
   picked on the tuning conditions, then run on the sensor-offset
-  experiment's held-out conditions beside the matched policies.
+  experiment's held-out conditions beside the matched policies; its
+  training, its networks, and its held-out run's three reports and
+  comparison, as written, with the time it took and what it shows.
 
 The memos that plan this work are in [`docs/research/`](../docs/research/README.md).

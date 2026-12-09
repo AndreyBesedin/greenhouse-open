@@ -322,6 +322,14 @@ comparator, measures, budgets, number of episodes and handling of failures.
    is merged before it trains: what it reads and sets, its training
    through the runner, how its networks are picked, and its held-out run
    beside the matched policies.
+
+   **It has run,** on the sensor-offset experiment's held-out conditions
+   ([its result](../../research/benchmarks/climate_spring_learning_v1/README.md#the-held-out-run)).
+   Its priced score was the lowest of the matched policies' at every
+   offset, 0.31 EUR m⁻² (0.23 to 0.39) below the conventional
+   controller's at no offset, with less heat and its air less far
+   outside each band; half a kelvin of offset moved it by 0.03 at most. It was trained
+   for that score, and how it decides is not yet measured.
 5. **A matched predictive controller:** a forecast with declared errors and
    provenance, under the matched policies' information budget, or
    persistence alone, against equally informed policies, on a new
