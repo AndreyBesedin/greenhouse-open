@@ -210,3 +210,60 @@ python -m research.benchmarks.air_bias compare OUT/report_*/report.json --out OU
   again.
 - A held-out episode over its compute budget is skipped, as the benchmark
   says, and counted in the report; it is no reason to run again.
+
+## The training and the networks picked
+
+Written after the training; everything above is as merged before it, at
+9d632a43, with the state a stopped run goes on from added at 0b1c70df.
+
+**The first training,** from this statement's last commit on its branch,
+ab40e70a, was stopped by its machine's shutdown after some 565,000
+decisions a seed. It had kept no state to go on from, so, as stated, it
+was run again from the start, from 0b1c70df, the merge of the pull request
+that adds that state, at which a training never stopped trains as at
+ab40e70a. Nothing of the first is used.
+
+**The training** ran from 0b1c70df, which each run's `training.json`
+names, the three seeds at once, from 09:31 UTC on 8 December 2026 to 09:25
+UTC on 9 December. Its machine was stopped three times, and each run went
+on from the last state it kept (`run --resume`):
+
+- every seed from 274,176 decisions;
+- then seeds 0, 1 and 2 from 693,504, 709,632 and 725,760 decisions,
+  twice: the first of those starts was stopped within 4 minutes, before
+  it kept a state, so each run's `training.json` lists the second alone.
+
+Seed 0's checkpoint at 700,416 decisions was written before a stop and
+again after it, the same bytes. Each run reached 1,002,240 decisions, the
+end of the first rollout past 1,000,000, and kept ten checkpoints, in 10.5
+to 10.9 hours of training, the learner's own process using 3.4 minutes
+of processor time.
+
+**The learning curves,** [`curves/`](curves/), each run's `monitor.csv` as
+written: 496 episodes a seed, each of 2,016 decisions. An episode's return
+is the priced score as the policy's sensors read it, from the run's start,
+negated and multiplied by 100. Over each seed's first eight episodes it
+was −1,189 to −1,203; over its last eight, −107 to −110.
+
+**The validation** ran every checkpoint, 30 in all, on the four tuning
+conditions, from 0b1c70df: 120 episodes, 24 at a time, in 26 minutes. No
+decision was skipped; the slowest took 3.3 ms of the benchmark's 10 s.
+**The selection** ([`selection.json`](selection.json), with every
+checkpoint's scores) picked:
+
+| Training seed | Checkpoint (decisions) | Its mean priced score on the tuning conditions (EUR m⁻²) |
+| --- | --- | --- |
+| 0 | 900,864 | 0.751 |
+| 1 | 1,002,240 | 0.790 |
+| 2 | 601,344 | 0.833 |
+
+**The held-out experiments,** [`held_out/`](held_out/), are what
+`held-out` writes from [`networks.json`](networks.json), the three networks
+picked, SHA-256
+`6465044ff6768d6e7458cdd213e51ba3c44570065b9a046a0a936976430fb4b5`. A test
+holds the networks to the checkpoints `selection.json` picks, and the
+experiments to the command. Each report reads the learned policy's
+experiment beside the sensor-offset experiment's records of the matched
+policies, the learned policy labelled P5; the report read one matched
+experiment until #813, which the held-out run's commit holds. The held-out
+run follows, from this pull request's merge commit, as stated above.
